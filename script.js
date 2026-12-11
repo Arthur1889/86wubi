@@ -43,6 +43,25 @@ function WubiApp() {
 		showDecompImg: localStorage.getItem("wubi_show_img") !== "0",
 		showCodeHint: localStorage.getItem("wubi_show_code") !== "0",
 		skipPunct: localStorage.getItem("wubi_skip_punct") === "1",
+		highlightPhrases: localStorage.getItem("wubi_highlight_phrases") !== "0",
+		showPhraseHint: localStorage.getItem("wubi_show_phrase_hint") !== "0",
+
+		// High-frequency word fusion state
+		highFreqGroups: data.highFreqGroups || [],
+		fusionSentences: data.fusionSentences || [],
+		hfWordSet: new Set(),
+		hfGroupMap: {},
+		hfMaxLen: 2,
+		articleTokens: [],
+		charPhraseMap: {},
+		articlePhraseStats: { totalOccurrences: 0, phraseCharCount: 0, cjkCharCount: 0, coveragePct: 0, uniquePhrases: [] },
+		showPhraseList: false,
+		showFusionPanel: false,
+		fusionMode: "contextual",
+		fusionSelectedGroupIds: (data.highFreqGroups || []).map(g => g.id),
+		fusionCustomWords: localStorage.getItem("wubi_custom_hf_words_v1") || "",
+		fusionTargetLength: 420,
+		fusionBaseArticleId: (data.articles || []).find(a => a.id === "chun")?.id || (data.articles[0]?.id || ""),
 
 		// Custom article / editor drawer
 		showEditor: false,
@@ -53,6 +72,7 @@ function WubiApp() {
 		// Typing speed stats for article mode
 		sessionStartMs: 0,
 		sessionTyped: 0,
+		sessionPhrasesTyped: 0,
 		wpm: 0,
 		moveTimerId: null,
 
@@ -95,6 +115,7 @@ function WubiApp() {
 				localStorage.removeItem("progress");
 			}
 
+			this.rebuildHfIndex();
 			this.loadArticle(this.currentArticleId);
 			this.rebuildRadicalPool();
 
@@ -161,8 +182,11 @@ function WubiApp() {
 			this.inputtext = "";
 			this.sessionStartMs = 0;
 			this.sessionTyped = 0;
+			this.sessionPhrasesTyped = 0;
 			this.wpm = 0;
 			this.showEditor = false;
+			this.showFusionPanel = false;
+			this.analyzeTargetPhrases();
 			this.advanceSkippable();
 			this.$nextTick(() => {
 				this.moveInputBox();
@@ -195,9 +219,181 @@ function WubiApp() {
 			return (data.charCodes && data.charCodes[ch]) || [];
 		},
 
+		getCharStandardCodes(ch) {
+			const raw = this.getCharCodes(ch);
+			const standard = raw.filter(c => !c.startsWith("z"));
+			return standard.length ? standard : raw;
+		},
+
+		getCharFullCode(ch) {
+			const list = this.getCharStandardCodes(ch);
+			return list.length ? list[list.length - 1] : "";
+		},
+
+		getPhraseCode(word) {
+			const chars = Array.from(word || "");
+			if (chars.length < 2) return "";
+			const codes = chars.map(ch => this.getCharFullCode(ch));
+			if (codes.some(c => !c)) return "";
+			if (chars.length === 2) {
+				return (codes[0].slice(0, 2) + codes[1].slice(0, 2)).slice(0, 4);
+			}
+			if (chars.length === 3) {
+				return (codes[0][0] + codes[1][0] + codes[2].slice(0, 2)).slice(0, 4);
+			}
+			return (codes[0][0] + codes[1][0] + codes[2][0] + codes[chars.length - 1][0]).slice(0, 4);
+		},
+
+		parseCustomWordList(raw) {
+			const tokens = String(raw || "").split(/[\s,，、;；|]+/);
+			const seen = new Set();
+			const out = [];
+			for (const t of tokens) {
+				const w = t.trim();
+				if (w.length < 2 || seen.has(w)) continue;
+				if (!Array.from(w).every(ch => this.isCjk(ch))) continue;
+				seen.add(w);
+				out.push(w);
+			}
+			return out;
+		},
+
+		rebuildHfIndex() {
+			const wordSet = new Set();
+			const groupMap = {};
+			let maxLen = 2;
+			for (const grp of this.highFreqGroups) {
+				for (const w of grp.words || []) {
+					wordSet.add(w);
+					if (!groupMap[w]) groupMap[w] = grp.name;
+					if (w.length > maxLen) maxLen = w.length;
+				}
+			}
+			for (const w of this.parseCustomWordList(this.fusionCustomWords)) {
+				wordSet.add(w);
+				if (!groupMap[w]) groupMap[w] = "自定义高频词";
+				if (w.length > maxLen) maxLen = w.length;
+			}
+			this.hfWordSet = wordSet;
+			this.hfGroupMap = groupMap;
+			this.hfMaxLen = maxLen;
+		},
+
+		analyzeTargetPhrases() {
+			const text = this.target || "";
+			const tokens = [];
+			const charMap = {};
+			const freq = new Map();
+			let plainBuf = "";
+			let plainStart = 0;
+			let totalOccurrences = 0;
+			let phraseCharCount = 0;
+			let cjkCharCount = 0;
+
+			for (let idx = 0; idx < text.length; idx++) {
+				if (this.isCjk(text[idx])) cjkCharCount += 1;
+			}
+
+			const flushPlain = endIdx => {
+				if (!plainBuf) return;
+				tokens.push({ text: plainBuf, start: plainStart, end: endIdx, isPhrase: false, code: "" });
+				plainBuf = "";
+			};
+
+			let i = 0;
+			while (i < text.length) {
+				let matched = "";
+				const upper = Math.min(this.hfMaxLen, text.length - i);
+				for (let len = upper; len >= 2; len--) {
+					const sub = text.slice(i, i + len);
+					if (this.hfWordSet.has(sub)) {
+						matched = sub;
+						break;
+					}
+				}
+				if (matched) {
+					flushPlain(i);
+					const code = this.getPhraseCode(matched);
+					const tok = {
+						text: matched,
+						start: i,
+						end: i + matched.length,
+						isPhrase: true,
+						code,
+						groupName: this.hfGroupMap[matched] || "高频词汇",
+					};
+					tokens.push(tok);
+					for (let j = tok.start; j < tok.end; j++) {
+						charMap[j] = tok;
+					}
+					totalOccurrences += 1;
+					phraseCharCount += matched.length;
+					if (!freq.has(matched)) {
+						freq.set(matched, { word: matched, code, count: 0, firstIndex: i, groupName: tok.groupName });
+					}
+					freq.get(matched).count += 1;
+					i += matched.length;
+				} else {
+					if (!plainBuf) plainStart = i;
+					plainBuf += text[i];
+					i += 1;
+				}
+			}
+			flushPlain(text.length);
+
+			const uniquePhrases = Array.from(freq.values()).sort(
+				(a, b) => b.count - a.count || a.firstIndex - b.firstIndex
+			);
+			const coveragePct = cjkCharCount ? Math.min(100, Math.round((phraseCharCount / cjkCharCount) * 100)) : 0;
+			this.articleTokens = tokens;
+			this.charPhraseMap = charMap;
+			this.articlePhraseStats = { totalOccurrences, phraseCharCount, cjkCharCount, coveragePct, uniquePhrases };
+		},
+
+		getActivePhrase() {
+			if (this.progress >= this.target.length) return null;
+			return this.charPhraseMap[this.progress] || null;
+		},
+
+		getActivePhraseProgressText(phrase) {
+			if (!phrase) return "";
+			return `第 ${this.progress - phrase.start + 1}/${phrase.end - phrase.start} 字`;
+		},
+
+		getSegments(isDone) {
+			const p = this.progress;
+			const rangeStart = isDone ? 0 : p;
+			const rangeEnd = isDone ? p : this.target.length;
+			if (rangeStart >= rangeEnd) return [];
+			const active = this.progress < this.target.length ? this.charPhraseMap[this.progress] : null;
+			const baseCls = isDone ? "text-done" : "text-todo";
+			const out = [];
+			for (const tok of this.articleTokens) {
+				if (tok.end <= rangeStart) continue;
+				if (tok.start >= rangeEnd) break;
+				const s = Math.max(tok.start, rangeStart);
+				const e = Math.min(tok.end, rangeEnd);
+				const slice = tok.text.slice(s - tok.start, e - tok.start);
+				let cls = baseCls;
+				let title = "";
+				if (tok.isPhrase && this.highlightPhrases) {
+					const isActive = active && active.start === tok.start;
+					cls += isActive ? " hf-word hf-active" : " hf-word";
+					title = tok.code ? `词组「${tok.text}」· 五笔：${tok.code}` : `词组「${tok.text}」`;
+				}
+				out.push({
+					k: `${isDone ? "d" : "t"}_${tok.start}`,
+					text: slice,
+					cls,
+					title,
+				});
+			}
+			return out;
+		},
+
 		formatCharCodeHint(ch) {
 			if (!ch) return "";
-			const list = this.getCharCodes(ch);
+			const list = this.getCharStandardCodes(ch);
 			if (!list.length) {
 				return this.isCjk(ch) ? "字典未收录单字编码" : `直接输入字符：${ch}`;
 			}
@@ -309,6 +505,9 @@ function WubiApp() {
 					this.sessionStartMs = now;
 				}
 				this.sessionTyped += matchedNow;
+				if (matchedNow >= 2) {
+					this.sessionPhrasesTyped += 1;
+				}
 				const elapsedMin = Math.max((now - this.sessionStartMs) / 60000, 0.05);
 				if (this.sessionTyped >= 2) {
 					this.wpm = Math.round(this.sessionTyped / elapsedMin);
@@ -337,6 +536,7 @@ function WubiApp() {
 			this.inputtext = "";
 			this.sessionStartMs = 0;
 			this.sessionTyped = 0;
+			this.sessionPhrasesTyped = 0;
 			this.wpm = 0;
 			this.advanceSkippable();
 			this.$nextTick(() => {
@@ -345,12 +545,207 @@ function WubiApp() {
 			});
 		},
 
+		togglePhraseList() {
+			this.showPhraseList = !this.showPhraseList;
+			this.$nextTick(() => this.triggerMoveInputBox());
+		},
+
+		toggleFusionPanel() {
+			this.showFusionPanel = !this.showFusionPanel;
+			if (this.showFusionPanel) {
+				this.showEditor = false;
+			}
+			this.$nextTick(() => this.triggerMoveInputBox());
+		},
+
+		toggleFusionGroup(id) {
+			if (this.fusionSelectedGroupIds.includes(id)) {
+				this.fusionSelectedGroupIds = this.fusionSelectedGroupIds.filter(x => x !== id);
+			} else {
+				this.fusionSelectedGroupIds = [...this.fusionSelectedGroupIds, id];
+			}
+		},
+
+		onCustomHfWordsChange() {
+			localStorage.setItem("wubi_custom_hf_words_v1", this.fusionCustomWords || "");
+			this.rebuildHfIndex();
+			this.analyzeTargetPhrases();
+			this.$nextTick(() => this.moveInputBox());
+		},
+
+		jumpToPhrase(word) {
+			if (!word || !this.target) return;
+			let idx = this.target.indexOf(word, this.progress + 1);
+			if (idx < 0) idx = this.target.indexOf(word, 0);
+			if (idx < 0) return;
+			this.progress = idx;
+			this.saveProgress();
+			this.$nextTick(() => {
+				this.moveInputBox();
+				this.focusArticleInput();
+			});
+		},
+
+		fillFusionFromArticle() {
+			const topWords = this.articlePhraseStats.uniquePhrases.slice(0, 24).map(p => p.word);
+			if (!topWords.length) return;
+			this.fusionCustomWords = topWords.join(" ");
+			this.onCustomHfWordsChange();
+			this.showFusionPanel = true;
+			this.showEditor = false;
+			this.$nextTick(() => this.triggerMoveInputBox());
+		},
+
+		buildWeavingSentence(batch, idx) {
+			const [w1, w2, w3] = batch;
+			if (batch.length >= 3) {
+				const frames = [
+					`在日常练习与实际应用中，我们要先理解「${w1}」的含义，再结合「${w2}」和「${w3}」反复巩固词组连打节奏。`,
+					`当需要快速处理「${w1}」相关内容时，把「${w2}」与「${w3}」连成整词输入，能够有效减少敲击按键的次数。`,
+					`今天重点围绕「${w1}」、「${w2}」和「${w3}」开展文章融合训练，做到眼中有词、手下出码、流畅自然。`,
+				];
+				return frames[idx % frames.length];
+			}
+			if (batch.length === 2) {
+				const frames = [
+					`只要把「${w1}」与「${w2}」的五笔词组编码记牢，遇到这类高频搭配就能直接四码上屏。`,
+					`在实际写作与工作场景中，「${w1}」和「${w2}」出现频率很高，值得专门放在段落里多加巩固。`,
+				];
+				return frames[idx % frames.length];
+			}
+			return `针对重点高频词「${w1}」，建议结合上下文整词连打，强化手型记忆与输入连贯性。`;
+		},
+
+		collectFusionTargets() {
+			this.onCustomHfWordsChange();
+			const customList = this.parseCustomWordList(this.fusionCustomWords);
+			const selectedSet = new Set(customList);
+			for (const grp of this.highFreqGroups) {
+				if (this.fusionSelectedGroupIds.includes(grp.id)) {
+					for (const w of grp.words || []) selectedSet.add(w);
+				}
+			}
+			return { customList, allTargets: Array.from(selectedSet) };
+		},
+
+		pickFusionParagraphs(allTargets, customList, charBudget) {
+			const targetSet = new Set(allTargets);
+			const customSet = new Set(customList);
+			const remaining = new Set(allTargets);
+			const candidates = this.fusionSentences.map((s, i) => ({ s, i, r: Math.random() }));
+			const chosen = [];
+			let totalLen = 0;
+
+			while (candidates.length > 0 && totalLen < charBudget) {
+				let bestIdx = -1;
+				let bestScore = -1;
+				for (let idx = 0; idx < candidates.length; idx++) {
+					const sent = candidates[idx].s;
+					let score = 0;
+					for (const w of remaining) {
+						if (sent.includes(w)) {
+							score += customSet.has(w) ? 5 : 1;
+						}
+					}
+					if (score === 0) {
+						for (const w of targetSet) {
+							if (sent.includes(w)) score += 0.15;
+						}
+					}
+					score += candidates[idx].r * 0.35;
+					if (score > bestScore) {
+						bestScore = score;
+						bestIdx = idx;
+					}
+				}
+				if (bestIdx < 0 || bestScore <= 0.35) break;
+				const picked = candidates.splice(bestIdx, 1)[0].s;
+				chosen.push(picked);
+				totalLen += picked.length;
+				for (const w of Array.from(remaining)) {
+					if (picked.includes(w)) remaining.delete(w);
+				}
+			}
+
+			// Ensure all custom words appear in the generated article using natural weaving sentences
+			const uncoveredCustom = customList.filter(w => !chosen.some(s => s.includes(w)));
+			for (let i = 0; i < uncoveredCustom.length; i += 3) {
+				chosen.push(this.buildWeavingSentence(uncoveredCustom.slice(i, i + 3), i));
+			}
+
+			// Fallback if neither sentences nor custom words produced enough text
+			if (chosen.length === 0 && allTargets.length > 0) {
+				const shuffled = [...allTargets].sort(() => Math.random() - 0.5).slice(0, 18);
+				for (let i = 0; i < shuffled.length; i += 3) {
+					chosen.push(this.buildWeavingSentence(shuffled.slice(i, i + 3), i));
+				}
+			}
+
+			const paragraphs = [];
+			for (let i = 0; i < chosen.length; i += 3) {
+				paragraphs.push(chosen.slice(i, i + 3).join(""));
+			}
+			return paragraphs;
+		},
+
+		generateFusionArticle() {
+			const { customList, allTargets } = this.collectFusionTargets();
+			if (allTargets.length === 0) return;
+
+			let title = "";
+			let body = "";
+			if (this.fusionMode === "interleave") {
+				const base = this.getAllArticles().find(a => a.id === this.fusionBaseArticleId) || this.builtinArticles[0];
+				if (!base) return;
+				const rawParas = (base.text || "").split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
+				const insertCount = Math.max(1, Math.min(rawParas.length, 4));
+				const fusionParas = this.pickFusionParagraphs(allTargets, customList, insertCount * 130);
+				const merged = [];
+				let fIdx = 0;
+				for (let i = 0; i < rawParas.length; i++) {
+					merged.push(rawParas[i]);
+					if (fIdx < fusionParas.length && (i === 0 || i % 2 === 1)) {
+						merged.push(`【高频词融合强化】${fusionParas[fIdx]}`);
+						fIdx += 1;
+					}
+				}
+				while (fIdx < fusionParas.length) {
+					merged.push(`【高频词融合强化】${fusionParas[fIdx]}`);
+					fIdx += 1;
+				}
+				title = `高频融合 · ${base.title}`;
+				body = merged.join("\n\n");
+			} else {
+				const budget = Math.max(200, Math.min(900, Number(this.fusionTargetLength) || 420));
+				const paras = this.pickFusionParagraphs(allTargets, customList, budget);
+				title = customList.length
+					? `高频词定制融合（${customList.slice(0, 3).join("·")}${customList.length > 3 ? "等" : ""}）`
+					: `高频词汇随机融合练习（${paras.join("").length} 字）`;
+				body = `${title}\n\n${paras.join("\n\n")}`;
+			}
+
+			const newId = `custom_hf_${Date.now()}`;
+			this.customArticles.push({
+				id: newId,
+				title,
+				category: "高频融合",
+				text: body,
+			});
+			this.currentArticleId = newId;
+			this.progressMap[newId] = 0;
+			localStorage.setItem("wubi_custom_articles_v1", JSON.stringify(this.customArticles));
+			localStorage.setItem("wubi_progress_v1", JSON.stringify(this.progressMap));
+			this.showFusionPanel = false;
+			this.loadArticle(newId);
+		},
+
 		openEditor(asNew) {
 			if (this.showEditor && this.editorIsNew === asNew) {
 				this.showEditor = false;
 				this.$nextTick(() => this.triggerMoveInputBox());
 				return;
 			}
+			this.showFusionPanel = false;
 			const curr = this.getCurrentArticle();
 			this.editorIsNew = asNew;
 			if (asNew) {

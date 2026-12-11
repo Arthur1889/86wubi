@@ -1,0 +1,19 @@
+name: 86wubi
+
+services:
+  wubi:
+    image: nginx:alpine
+    container_name: 86wubi
+    restart: unless-stopped
+    ports:
+      - "18767:80"
+    volumes:
+      - ./www:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    environment:
+      - TZ=Asia/Shanghai
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
