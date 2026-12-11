@@ -39,7 +39,7 @@
 					练习篇目：
 					<select :value="currentArticleId" @change="loadArticle($event.target.value)">
 						<template x-for="art in getAllArticles()" :key="art.id">
-							<option :value="art.id" x-text="`[${art.category}] ${art.title}`"></option>
+							<option :value="art.id" x-text="formatArticleOption(art)"></option>
 						</template>
 					</select>
 				</label>
@@ -74,6 +74,7 @@
 				<span>速度：<strong x-text="wpm > 0 ? `${wpm} 字/分` : '--'"></strong></span>
 				<span>整词连打：<strong x-text="`${sessionPhrasesTyped} 词`"></strong></span>
 				<button type="button" class="btn-compact" @click="togglePhraseList()" x-text="`高频词覆盖 ${articlePhraseStats.coveragePct}%（${articlePhraseStats.uniquePhrases.length} 词）`"></button>
+				<button type="button" class="btn-compact" @click="goToNextArticle()" x-show="getAllArticles().length > 1" :title="getNextArticle() ? `切换到：${getNextArticle().title}` : ''">下一篇 →</button>
 				<label>
 					定位字号：
 					<input type="number" min="0" :max="target.length" x-model.number="progress" @change="jumpProgress()" style="width: 72px;">
@@ -207,13 +208,38 @@
 				<div class="code-badge" x-show="progress < target.length && isStopWord(getCurrentChar()) && showCodeHint">
 					<span x-text="`当前字符：${getCurrentChar()}`"></span>
 				</div>
-				<div class="code-badge" x-show="progress >= target.length && target.length > 0">
+				<div class="code-badge" x-show="isArticleFinished()">
 					<strong>🎉 本篇已全部打完！</strong>
+					<div class="inputbox-done-actions">
+						<button type="button" class="btn-compact btn-primary" @click="markArticleCompleted()" x-text="sessionCompletedRecorded ? '✓ 已完成' : '✓ 完成打卡'"></button>
+						<button type="button" class="btn-compact" @click="goToNextArticle()" x-show="getAllArticles().length > 1">下一篇 →</button>
+						<button type="button" class="btn-compact" @click="resetProgress()">重练</button>
+					</div>
 				</div>
 			</div>
 
 			<div class="article-text" :class="`size-${fontSize}`">
 				<template x-for="seg in getSegments(true)" :key="seg.k"><span :class="seg.cls" :title="seg.title" x-text="seg.text"></span></template><span id="cursor"></span><template x-for="seg in getSegments(false)" :key="seg.k"><span :class="seg.cls" :title="seg.title" x-text="seg.text"></span></template>
+			</div>
+
+			<!-- 本篇打完结算与操作卡片 -->
+			<div class="article-complete-card" x-show="isArticleFinished()" @click.stop>
+				<div class="complete-title">
+					<span>🎉 恭喜完成《<span x-text="getCurrentArticle()?.title || ''"></span>》</span>
+					<span class="complete-badge" x-show="getCompletionRecord()" x-text="`已累计完成 ${getCompletionRecord()?.count || 0} 次 · 历史最佳 ${getCompletionRecord()?.bestWpm || 0} 字/分`"></span>
+				</div>
+				<div class="complete-metrics">
+					<span>篇幅：<strong x-text="`${target.length} 字`"></strong></span>
+					<span>本次用时：<strong x-text="formatDuration(getSessionDurationSec())"></strong></span>
+					<span>打字速度：<strong x-text="wpm > 0 ? `${wpm} 字/分` : '--'"></strong></span>
+					<span>整词连打：<strong x-text="`${sessionPhrasesTyped} 词`"></strong></span>
+				</div>
+				<div class="complete-actions">
+					<button type="button" class="btn-primary" @click="markArticleCompleted()" x-text="sessionCompletedRecorded ? `✓ 已完成打卡（累计 ${getCompletionRecord()?.count || 1} 次）` : '✓ 完成打卡并记录成绩'"></button>
+					<button type="button" class="btn-accent-soft" @click="goToNextArticle()" x-show="getAllArticles().length > 1" x-text="`下一篇：${getNextArticle()?.title || ''} →`"></button>
+					<button type="button" @click="resetProgress()">再来一遍</button>
+					<button type="button" @click="fillFusionFromArticle()" x-show="articlePhraseStats.uniquePhrases.length > 0">用本篇高频词生成强化篇</button>
+				</div>
 			</div>
 		</div>
 	</div>

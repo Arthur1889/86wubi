@@ -35,6 +35,7 @@ function WubiApp() {
 		builtinArticles: data.articles || [],
 		customArticles: safeReadJson("wubi_custom_articles_v1", []),
 		progressMap: safeReadJson("wubi_progress_v1", {}),
+		completedMap: safeReadJson("wubi_completed_v1", {}),
 		currentArticleId: localStorage.getItem("wubi_selected_article") || (data.articles[0]?.id || "bingdeng"),
 		target: "",
 		progress: 0,
@@ -71,8 +72,10 @@ function WubiApp() {
 
 		// Typing speed stats for article mode
 		sessionStartMs: 0,
+		sessionEndMs: 0,
 		sessionTyped: 0,
 		sessionPhrasesTyped: 0,
+		sessionCompletedRecorded: false,
 		wpm: 0,
 		moveTimerId: null,
 
@@ -172,6 +175,71 @@ function WubiApp() {
 			return this.customArticles.some(a => a.id === this.currentArticleId);
 		},
 
+		formatArticleOption(art) {
+			const rec = this.completedMap[art.id];
+			const prefix = rec && rec.count > 0 ? "✓ " : "";
+			const suffix = rec && rec.count > 0 ? ` (${rec.count}次)` : "";
+			return `${prefix}[${art.category}] ${art.title}${suffix}`;
+		},
+
+		isArticleFinished() {
+			return this.target.length > 0 && this.progress >= this.target.length;
+		},
+
+		getNextArticle() {
+			const all = this.getAllArticles();
+			if (!all.length) return null;
+			const idx = all.findIndex(a => a.id === this.currentArticleId);
+			return all[(idx + 1) % all.length];
+		},
+
+		getSessionDurationSec() {
+			if (!this.sessionStartMs) return 0;
+			const end = this.sessionEndMs || Date.now();
+			return Math.max(1, Math.round((end - this.sessionStartMs) / 1000));
+		},
+
+		formatDuration(sec) {
+			if (!sec || sec <= 0) return "--";
+			const m = Math.floor(sec / 60);
+			const s = sec % 60;
+			return m > 0 ? `${m}分${s}秒` : `${s}秒`;
+		},
+
+		getCompletionRecord() {
+			return this.completedMap[this.currentArticleId] || null;
+		},
+
+		markArticleCompleted() {
+			if (!this.target.length || this.sessionCompletedRecorded) return;
+			if (!this.sessionEndMs && this.sessionStartMs) {
+				this.sessionEndMs = Date.now();
+			}
+			this.progress = this.target.length;
+			this.saveProgress();
+			this.sessionCompletedRecorded = true;
+			const prev = this.completedMap[this.currentArticleId] || { count: 0, bestWpm: 0 };
+			const dur = this.getSessionDurationSec();
+			this.completedMap[this.currentArticleId] = {
+				count: (prev.count || 0) + 1,
+				lastWpm: this.wpm || prev.lastWpm || 0,
+				bestWpm: Math.max(prev.bestWpm || 0, this.wpm || 0),
+				lastDurationSec: dur,
+				lastAt: new Date().toISOString(),
+			};
+			localStorage.setItem("wubi_completed_v1", JSON.stringify(this.completedMap));
+		},
+
+		goToNextArticle() {
+			if (this.isArticleFinished() && !this.sessionCompletedRecorded) {
+				this.markArticleCompleted();
+			}
+			const next = this.getNextArticle();
+			if (next) {
+				this.loadArticle(next.id);
+			}
+		},
+
 		loadArticle(id) {
 			const art = this.getAllArticles().find(a => a.id === id) || this.builtinArticles[0];
 			if (!art) return;
@@ -181,8 +249,10 @@ function WubiApp() {
 			this.progress = Math.min(Number(this.progressMap[art.id]) || 0, this.target.length);
 			this.inputtext = "";
 			this.sessionStartMs = 0;
+			this.sessionEndMs = 0;
 			this.sessionTyped = 0;
 			this.sessionPhrasesTyped = 0;
+			this.sessionCompletedRecorded = false;
 			this.wpm = 0;
 			this.showEditor = false;
 			this.showFusionPanel = false;
@@ -512,6 +582,9 @@ function WubiApp() {
 				if (this.sessionTyped >= 2) {
 					this.wpm = Math.round(this.sessionTyped / elapsedMin);
 				}
+				if (this.isArticleFinished() && !this.sessionEndMs) {
+					this.sessionEndMs = now;
+				}
 			}
 
 			this.inputtext = unmatched;
@@ -535,8 +608,10 @@ function WubiApp() {
 			this.progress = 0;
 			this.inputtext = "";
 			this.sessionStartMs = 0;
+			this.sessionEndMs = 0;
 			this.sessionTyped = 0;
 			this.sessionPhrasesTyped = 0;
+			this.sessionCompletedRecorded = false;
 			this.wpm = 0;
 			this.advanceSkippable();
 			this.$nextTick(() => {
