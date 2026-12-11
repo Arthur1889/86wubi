@@ -108,7 +108,6 @@ def sync_to_homeserver(logger: logging.Logger) -> bool:
         "-rlptDz",
         "--delete",
         "--exclude=.DS_Store",
-        "--chmod=Du=rwx,Dg=rx,Do=rx,Fu=rw,Fg=r,Fo=r,F-x",
         "-e",
         "ssh -o BatchMode=yes -o ConnectTimeout=5",
         *existing_items,
@@ -119,13 +118,27 @@ def sync_to_homeserver(logger: logging.Logger) -> bool:
         logger.error("rsync web root failed: %s", res.stderr.strip())
         return False
 
+    chmod_res = run_cmd(
+        [
+            "ssh",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=5",
+            HOMESERVER_HOST,
+            "chmod -R u+rwX,go+rX,go-w /home/arthur/dockers/86wubi/www",
+        ],
+        timeout=30,
+    )
+    if chmod_res.returncode != 0:
+        logger.warning("chmod on homeserver failed: %s", chmod_res.stderr.strip())
+
     deploy_dir = REPO_DIR / "deploy"
     if deploy_dir.is_dir():
         deploy_res = run_cmd(
             [
                 "rsync",
                 "-rlptDz",
-                "--chmod=Fu=rw,Fg=r,Fo=r,F-x",
                 "-e",
                 "ssh -o BatchMode=yes -o ConnectTimeout=5",
                 "deploy/docker-compose.yml",
