@@ -1,34 +1,230 @@
-
+<!DOCTYPE html>
+<html lang="zh-CN">
 <head>
-	<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>86 五笔拆字与字根练习</title>
 	<link rel="stylesheet" href="style.css">
+	<script src="wubi-data.js"></script>
+	<script src="script.js"></script>
+	<script src="alpinejs-3.12.2.js" defer></script>
 </head>
-
 <body>
-	<div x-data="WubiInput()">
-		<div>
-			<input type="button" @click="toggleTextarea" value="编辑输入文本" />
-			<input type="button" @click="resetProgress" value="重置进度" />
+<div class="app-shell" x-data="WubiApp()" x-init="init()" @keydown.window="onRadicalKeydown($event)" x-cloak>
+
+	<!-- 顶部导航栏 -->
+	<div class="topbar">
+		<div class="brand">
+			<span class="brand-badge">86五笔</span>
+			<span>拆字与字根离线练习器</span>
 		</div>
 
-		<textarea x-show="showTextarea" x-model="target" x-ref="textarea">
-		</textarea>
-
-		<div id="inputbox">
-			<input x-model="inputtext" @keyup="onTextChanged()" placeholder="在此开始输入" class="caret-hidden" id="inputtext"></input><br />
-			<input x-model.number="progress" type="number"></input><br />
-			<template x-if="!isStopWord(getCharacter())">
-				<img :src="`cache/${getCharacter()}.gif`" /><br />
-			</template>
+		<div class="tab-group">
+			<button type="button" class="tab-btn" :class="{ active: mode === 'article' }" @click="setMode('article')">
+				文章拆字练习
+			</button>
+			<button type="button" class="tab-btn" :class="{ active: mode === 'radical' }" @click="setMode('radical')">
+				字根与简码练习
+			</button>
 		</div>
 
-		<p x-init="getText()">
-			<span x-text="getTargetDone()" class="text-done"></span><span id="cursor"></span><span x-text="getTargetTodo()" class="text-todo"></span>
-		</p>
+		<button type="button" @click="toggleDark()" x-text="darkMode ? '☀️ 浅色模式' : '🌙 夜间模式'"></button>
 	</div>
 
-	<script src="script.js" defer></script>
-	<script src="alpinejs-3.12.2.js" defer></script>
-	<!-- <script src="//unpkg.com/alpinejs" defer></script> -->
+	<!-- ==================== 模式一：文章拆字练习 ==================== -->
+	<div x-show="mode === 'article'">
+		<div class="panel">
+			<div class="toolbar">
+				<label>
+					练习篇目：
+					<select :value="currentArticleId" @change="loadArticle($event.target.value)">
+						<template x-for="art in getAllArticles()" :key="art.id">
+							<option :value="art.id" x-text="`[${art.category}] ${art.title}`"></option>
+						</template>
+					</select>
+				</label>
 
+				<button type="button" class="btn-primary" @click="openEditor(true)">+ 新建自定义文章</button>
+				<button type="button" @click="openEditor(false)" x-text="isCustomCurrent() ? '编辑此文章' : '另存并编辑文本'"></button>
+				<button type="button" @click="resetProgress()">重置当前进度</button>
+
+				<label><input type="checkbox" :checked="showDecompImg" @change="togglePref('showDecompImg', 'wubi_show_img')"> 显示拆字图</label>
+				<label><input type="checkbox" :checked="showCodeHint" @change="togglePref('showCodeHint', 'wubi_show_code')"> 编码提示 (Tab)</label>
+				<label><input type="checkbox" :checked="skipPunct" @change="togglePref('skipPunct', 'wubi_skip_punct')"> 自动跳过标点</label>
+
+				<label>
+					字号：
+					<select :value="fontSize" @change="setFontSize($event.target.value)">
+						<option value="sm">小</option>
+						<option value="md">中</option>
+						<option value="lg">大</option>
+					</select>
+				</label>
+			</div>
+
+			<!-- 进度与速度统计 -->
+			<div class="stats-bar">
+				<span>进度：<strong x-text="`${progress} / ${target.length}`"></strong>（<span x-text="`${getProgressPercent()}%`"></span>）</span>
+				<div class="progress-track">
+					<div class="progress-fill" :style="`width: ${getProgressPercent()}%`"></div>
+				</div>
+				<span>速度：<strong x-text="wpm > 0 ? `${wpm} 字/分` : '--'"></strong></span>
+				<label>
+					定位字号：
+					<input type="number" min="0" :max="target.length" x-model.number="progress" @change="jumpProgress()" style="width: 72px;">
+				</label>
+			</div>
+
+			<!-- 自定义文章编辑抽屉 -->
+			<div class="editor-box" x-show="showEditor">
+				<div class="editor-row">
+					<input type="text" x-model="editorTitle" placeholder="文章标题（例如：公司日常周报练习）" style="flex: 1 1 260px;">
+					<button type="button" class="btn-primary" @click="saveCustomArticle()">保存并开始练习</button>
+					<button type="button" @click="showEditor = false">取消</button>
+					<button type="button" class="btn-danger" x-show="!editorIsNew && isCustomCurrent()" @click="deleteCurrentCustomArticle()">删除此文章</button>
+				</div>
+				<textarea x-model="editorContent" x-ref="editorTextarea" placeholder="在这里粘贴任意中文文章、笔记或词句..."></textarea>
+			</div>
+		</div>
+
+		<!-- 正文与跟字浮动输入框 -->
+		<div id="article-stage" class="panel article-stage" @click="focusArticleInput()">
+			<div id="inputbox" @click.stop>
+				<input
+					id="inputtext"
+					type="text"
+					x-model="inputtext"
+					@compositionstart="isComposing = true"
+					@compositionend="isComposing = false; $nextTick(() => onTextChanged())"
+					@input="if (!isComposing) onTextChanged()"
+					@keyup.enter="onEnterKey()"
+					@keydown.tab.prevent="togglePref('showCodeHint', 'wubi_show_code')"
+					placeholder="切至五笔86开始输入"
+					autocomplete="off"
+				>
+				<div class="decomp-preview" x-show="progress < target.length && !isStopWord(getCurrentChar())">
+					<template x-if="showDecompImg">
+						<div class="decomp-img-wrap">
+							<template x-if="hasCachedGif(getCurrentChar())">
+								<img :src="`cache/${encodeURIComponent(getCurrentChar())}.gif`" :alt="getCurrentChar()">
+							</template>
+							<template x-if="!hasCachedGif(getCurrentChar())">
+								<span class="decomp-fallback" x-text="getCurrentChar()"></span>
+							</template>
+						</div>
+					</template>
+					<div class="code-badge" x-show="showCodeHint">
+						<span x-text="formatCharCodeHint(getCurrentChar())"></span>
+					</div>
+				</div>
+				<div class="code-badge" x-show="progress < target.length && isStopWord(getCurrentChar()) && showCodeHint">
+					<span x-text="`当前字符：${getCurrentChar()}`"></span>
+				</div>
+				<div class="code-badge" x-show="progress >= target.length && target.length > 0">
+					<strong>🎉 本篇已全部打完！</strong>
+				</div>
+			</div>
+
+			<div class="article-text" :class="`size-${fontSize}`">
+				<span x-text="getTargetDone()" class="text-done"></span><span id="cursor"></span><span x-text="getTargetTodo()" class="text-todo"></span>
+			</div>
+		</div>
+	</div>
+
+	<!-- ==================== 模式二：字根与简码练习 ==================== -->
+	<div x-show="mode === 'radical'">
+		<div class="panel">
+			<div class="toolbar">
+				<label>
+					练习范围：
+					<select :value="radicalScope" @change="changeRadicalScope($event.target.value)">
+						<option value="all">全部 25 键字根</option>
+						<option value="zone1">一区 · 横（G F D S A）</option>
+						<option value="zone2">二区 · 竖（H J K L M）</option>
+						<option value="zone3">三区 · 撇（T R E W Q）</option>
+						<option value="zone4">四区 · 捺（Y U I O P）</option>
+						<option value="zone5">五区 · 折（N B V C X）</option>
+						<option value="level1">一级简码（25 个高频字）</option>
+						<option value="mistakes" x-text="`错题复练（${radicalMistakes.length} 题）`" :disabled="radicalMistakes.length === 0"></option>
+					</select>
+				</label>
+
+				<label><input type="checkbox" :checked="showRadicalHint" @change="togglePref('showRadicalHint', 'wubi_radical_hint')"> 显示键位口诀提示</label>
+				<label><input type="checkbox" :checked="showKeyboardMap" @change="togglePref('showKeyboardMap', 'wubi_show_kb')"> 显示字根总图</label>
+				<button type="button" @click="pickNextRadical(true)">换一题</button>
+				<button type="button" @click="resetRadicalStats()">清零统计</button>
+			</div>
+
+			<div class="notice-banner" :class="{ warn: imeBlockedWarn }" style="margin-top: 12px; margin-bottom: 0;">
+				<template x-if="!imeBlockedWarn">
+					<span>💡 请保持在<b>系统英文输入状态</b>（在 Fcitx5 下按一次 <b>左 Shift</b> 即可），直接敲击键盘对应字母 <code>A–Y</code> 作答；按 <b>空格 / 回车</b> 查看答案。</span>
+				</template>
+				<template x-if="imeBlockedWarn">
+					<span>⚠️ 检测到中文输入法正在拦截按键！请按一下键盘 <b>左 Shift</b>（或 <b>Ctrl + Space</b>）切到英文输入状态后再敲键练习。</span>
+				</template>
+			</div>
+		</div>
+
+		<div class="panel radical-arena" x-show="currentPrompt">
+			<div class="radical-card" :class="radicalState === 'ok' ? 'state-ok' : (radicalState === 'err' ? 'state-err' : '')">
+				<div class="radical-glyph" x-text="currentPrompt?.glyph || ''"></div>
+				<div class="radical-sub" x-text="currentPrompt?.label || ''"></div>
+			</div>
+
+			<div class="radical-feedback" :class="radicalState" x-text="radicalMessage"></div>
+
+			<div style="font-size: 0.9rem; color: var(--text-muted);" x-show="showRadicalHint && currentPrompt">
+				提示：<span x-text="`${currentPrompt?.zoneName}（${currentPrompt?.pos} ${currentPrompt?.key?.toUpperCase()} · ${currentPrompt?.keyName}键）`"></span>
+				｜ 口诀：<strong x-text="currentPrompt?.mnemonic"></strong>
+			</div>
+
+			<div class="radical-stats">
+				<span>答对：<strong x-text="`${radicalStats.correct} / ${radicalStats.total}`"></strong></span>
+				<span>准确率：<strong x-text="getRadicalAccuracy()"></strong></span>
+				<span>连击：<strong x-text="radicalStats.streak"></strong>（最高 <span x-text="radicalStats.bestStreak"></span>）</span>
+				<span>待巩固错题：<strong x-text="radicalMistakes.length"></strong></span>
+			</div>
+		</div>
+
+		<!-- 25 键交互式字根键盘总图 -->
+		<div class="panel" x-show="showKeyboardMap">
+			<div class="wubi-kb">
+				<template x-for="(row, rIdx) in qwertyRows" :key="rIdx">
+					<div class="kb-row" :class="`row-${rIdx + 1}`">
+						<template x-for="letter in row" :key="letter">
+							<div
+								class="kb-key"
+								:class="[
+									getKeyInfo(letter) ? `zone-${getKeyInfo(letter).zone}` : 'kb-disabled',
+									highlightKey === letter ? 'kb-target' : '',
+									wrongKey === letter ? 'kb-wrong' : ''
+								]"
+								:title="getKeyInfo(letter) ? `${getKeyInfo(letter).pos} ${letter.toUpperCase()} (${getKeyInfo(letter).keyName})：${getKeyInfo(letter).mnemonic}` : 'Z 键：在 Rime 五笔86 中用于拼音反查'"
+								@click="if (getKeyInfo(letter)) submitRadicalGuess(letter)"
+							>
+								<div class="kb-head">
+									<span class="kb-letter" x-text="letter.toUpperCase()"></span>
+									<span class="kb-l1" x-text="getKeyInfo(letter) ? `${getKeyInfo(letter).keyName}·${getKeyInfo(letter).level1}` : '反查'"></span>
+								</div>
+								<div class="kb-rads" x-text="getKeyInfo(letter) ? getKeyInfo(letter).radicals.map(r => r.glyph).join(' ') : '拼音反查 (z)'"></div>
+								<div class="kb-pos" x-text="getKeyInfo(letter) ? getKeyInfo(letter).pos : ''"></div>
+							</div>
+						</template>
+					</div>
+				</template>
+			</div>
+
+			<div class="kb-legend">
+				<span>一区·横 (GFDSA)</span>
+				<span>二区·竖 (HJKLM)</span>
+				<span>三区·撇 (TREWQ)</span>
+				<span>四区·捺 (YUIOP)</span>
+				<span>五区·折 (NBVCX)</span>
+				<span>点击键位也可作答</span>
+			</div>
+		</div>
+	</div>
+
+</div>
 </body>
+</html>
