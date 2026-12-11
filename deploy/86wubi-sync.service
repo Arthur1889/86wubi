@@ -1,0 +1,15 @@
+[Unit]
+Description=86wubi Homeserver & GitHub Sync Service
+After=network-online.target docker.service
+
+[Service]
+Type=simple
+WorkingDirectory=/home/arthur/dockers/86wubi/repo
+ExecStart=/usr/bin/python3 /home/arthur/dockers/86wubi/repo/scripts/homeserver_sync.py
+Restart=always
+RestartSec=5
+Environment=HOME=/home/arthur
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+[Install]
+WantedBy=default.target

@@ -32,12 +32,13 @@ python3 -m http.server 18767 --bind 127.0.0.1
 
 然后在浏览器访问 `http://127.0.0.1:18767/`。也可直接运行原仓库自带的 `python3 run_server.py`。
 
-## homeserver 部署与实时同步
+## homeserver 部署与双向实时同步
 
 - **Docker 部署配置**：[`deploy/docker-compose.yml`](deploy/docker-compose.yml) 与 [`deploy/nginx.conf`](deploy/nginx.conf)（使用 `nginx:alpine` 在 `homeserver` 的 `18767` 端口提供静态站点，HTML/JS/CSS 启用 `no-cache` 校验以实现热更新即时生效）。
-- **自动监听同步**：[`scripts/auto_sync.py`](scripts/auto_sync.py) 监听工作区文件变动，自动通过 `rsync` 热更新 `homeserver` 站点并提交推送至 GitHub `origin/master`。
-  - 终端直接启动后台监听：`nohup python3 scripts/auto_sync.py >/dev/null 2>&1 &`（日志见 `~/Library/Logs/86wubi-sync.log`）。
-  - 如需 macOS `launchd` 开机自启（见 [`deploy/com.arthur.86wubi.sync.plist`](deploy/com.arthur.86wubi.sync.plist)），需先在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」允许 `/usr/bin/python3` 访问 OneDrive `CloudStorage` 目录。
+- **homeserver 24×7 同步服务**：[`scripts/homeserver_sync.py`](scripts/homeserver_sync.py) 与 [`deploy/86wubi-sync.service`](deploy/86wubi-sync.service)（运行在 `homeserver` 的 `systemd --user` 常驻服务中，已开启 `linger`）：
+  - 每 30 秒与 GitHub `origin/master` 自动保持同步（支持拉取远端更新、变基合并与自动推送）。
+  - 实时监听 `homeserver:/home/arthur/dockers/86wubi/repo/` 的变动，自动热更新静态目录 `www/` 并提交推送到 GitHub。
+- **Mac 本地改动同步**：Mac 本机不常驻后台进程；修改后执行 `git commit`（通过 `.git/hooks/post-commit` 自动触发）或运行 `python3 scripts/auto_sync.py --once`，即可将改动推送到 `homeserver` 仓库并自动热更新上线与同步至 GitHub。
 
 ## 重新生成离线数据（可选）
 
