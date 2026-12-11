@@ -171,7 +171,7 @@
 
 		<!-- 正文与跟字浮动输入框 -->
 		<div id="article-stage" class="panel article-stage" @click="focusArticleInput()">
-			<div id="inputbox" @click.stop>
+			<div id="inputbox" x-show="!isArticleFinished()" @click.stop>
 				<input
 					id="inputtext"
 					type="text"
@@ -207,14 +207,6 @@
 				</div>
 				<div class="code-badge" x-show="progress < target.length && isStopWord(getCurrentChar()) && showCodeHint">
 					<span x-text="`当前字符：${getCurrentChar()}`"></span>
-				</div>
-				<div class="code-badge" x-show="isArticleFinished()">
-					<strong>🎉 本篇已全部打完！</strong>
-					<div class="inputbox-done-actions">
-						<button type="button" class="btn-compact btn-primary" @click="markArticleCompleted()" x-text="sessionCompletedRecorded ? '✓ 已完成' : '✓ 完成打卡'"></button>
-						<button type="button" class="btn-compact" @click="goToNextArticle()" x-show="getAllArticles().length > 1">下一篇 →</button>
-						<button type="button" class="btn-compact" @click="resetProgress()">重练</button>
-					</div>
 				</div>
 			</div>
 

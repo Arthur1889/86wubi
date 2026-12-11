@@ -447,17 +447,9 @@ button:hover {
 	cursor: pointer;
 }
 
-.inputbox-done-actions {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: 5px;
-	margin-top: 6px;
-}
-
 .article-complete-card {
 	max-width: 720px;
-	margin: 22px auto 0;
+	margin: 20px auto 0;
 	padding: 16px 18px;
 	border-radius: 12px;
 	background: var(--card-muted);
