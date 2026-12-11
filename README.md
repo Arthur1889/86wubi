@@ -1,13 +1,13 @@
 # 86 五笔拆字与字根离线练习器
 
-本项目是基于开源项目 [`wongsingfo/86wubi`](https://github.com/wongsingfo/86wubi)（MIT License）的本地增强版，在保留原版「文章跟字输入 + 实时显示 86 五笔拆字图」核心交互的基础上，扩充了多篇分级文章、25 键字根与一级简码交互练习、单字五笔编码提示及自定义文章管理功能，支持 100% 离线静态服务运行。
+本项目基于 [`wongsingfo/86wubi`](https://github.com/wongsingfo/86wubi)（原 MIT License）进行了功能增强（修改日期：2026-12-11），并集成了来自 [`KyleBing/typepad`](https://github.com/KyleBing/typepad)（GPL-3.0）的高/中/低频 500 汉字训练字表及 [`rime/rime-wubi`](https://github.com/rime/rime-wubi)（LGPL-3.0）单字编码表，**整体依据 GPL-3.0 协议开源发布**。
 
 ## 新增与增强功能
 
-1. **内置 10 篇分级练习文本**（全量收录单字 86 五笔编码，`localStorage` 按篇独立记忆进度）：
-   - `[综合文章]` 《冰灯（原版经典）》《浅谈广州早茶文化》
+1. **内置 12 篇分级练习文本**（全量收录单字 86 五笔编码，`localStorage` 按篇独立记忆进度）：
+   - `[高频字词]` 《现代汉语高频前 500 字》《现代汉语高频中 500 字》《现代汉语高频后 500 字》《日常高频词组精选（连打词组）》
    - `[专项训练]` 《一级简码与键名字专项》《86五笔难拆字与易错字特训》
-   - `[单字强化]` 《常见规范字表 · 一级前 500 字》《常见规范字表 · 一级中 500 字》（源自原仓库 `dict1.txt`）
+   - `[综合文章]` 《冰灯（原版经典）》《浅谈广州早茶文化》
    - `[现代散文]` 朱自清《春》
    - `[经典古文]` 陶渊明《桃花源记》《陋室铭与爱莲说》
    - `[现代实用]` 《日常工作与工具效率随笔》
@@ -38,7 +38,9 @@ python3 scripts/build_data.py --dict /path/to/wubi86.dict.yaml
 
 ## 开源协议与致谢（Licenses & Attributions）
 
-- **主程序与原有资源**：沿用原作者 [`Chengke / wongsingfo/86wubi`](https://github.com/wongsingfo/86wubi) 的 **MIT License**（完整协议与版权声明保留于 [`LICENSE.txt`](LICENSE.txt)）。`cache/` 目录中的汉字拆字图源自 `wb86.com` 与 `52wubi.com`（由上游仓库收录整理）。
-- **单字五笔 86 码表数据**（`wubi-data.js` 中的 `charCodes` 字段）：提取自 [`rime/rime-wubi`](https://github.com/rime/rime-wubi) 项目的 `wubi86.dict.yaml`，依据 **GNU Lesser General Public License v3.0 (LGPL-3.0)** 授权使用（完整协议原文见 [`LICENSES/LGPL-3.0.txt`](LICENSES/LGPL-3.0.txt)），并保留重建脚本 [`scripts/build_data.py`](scripts/build_data.py)。
+- **本衍生项目发布协议**：**GNU General Public License v3.0 (GPL-3.0)**（完整协议文本见 [`LICENSE`](LICENSE)）。
+- **基础框架**：改编自 [`Chengke / wongsingfo/86wubi`](https://github.com/wongsingfo/86wubi)（原 MIT 协议及版权声明完整保留于 [`LICENSES/MIT-86wubi.txt`](LICENSES/MIT-86wubi.txt)）；`cache/` 拆字图源自 `wb86.com` 与 `52wubi.com`（由上游收录）。
+- **高频 / 中频 / 后 500 常用字表**：源自 [`KyleBing/typepad`](https://github.com/KyleBing/typepad)（`Article.js`，GPL-3.0）。
+- **单字五笔 86 码表数据**（`wubi-data.js` 中的 `charCodes` 字段）：提取自 [`rime/rime-wubi`](https://github.com/rime/rime-wubi)（`wubi86.dict.yaml`，**LGPL-3.0**，完整协议见 [`LICENSES/LGPL-3.0.txt`](LICENSES/LGPL-3.0.txt)），并保留重建脚本 [`scripts/build_data.py`](scripts/build_data.py)。
 - **Alpine.js**（`alpinejs-3.12.2.js`）：采用 **MIT License**。
-- 详细第三方许可说明见 [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)。
+- 详细变更与各组件许可说明见 [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)。
