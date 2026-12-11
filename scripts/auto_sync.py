@@ -163,7 +163,12 @@ def commit_and_push_github(logger: logging.Logger) -> bool:
             if len(changed_files) > 4:
                 preview += f" (+{len(changed_files) - 4} more)"
             msg = f"chore(auto-sync): update {preview}"
-            commit_res = run_cmd([*git_base, "commit", "-m", msg], cwd=REPO_DIR, timeout=30)
+            commit_res = run_cmd(
+                [*git_base, "commit", "-m", msg],
+                cwd=REPO_DIR,
+                env_extra={"WUBI_AUTO_SYNC": "1"},
+                timeout=30,
+            )
             if commit_res.returncode != 0:
                 logger.error("git commit failed: %s", commit_res.stderr.strip())
                 return False

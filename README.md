@@ -36,6 +36,8 @@ python3 -m http.server 18767 --bind 127.0.0.1
 
 - **Docker 部署配置**：[`deploy/docker-compose.yml`](deploy/docker-compose.yml) 与 [`deploy/nginx.conf`](deploy/nginx.conf)（使用 `nginx:alpine` 在 `homeserver` 的 `18767` 端口提供静态站点，HTML/JS/CSS 启用 `no-cache` 校验以实现热更新即时生效）。
 - **自动监听同步**：[`scripts/auto_sync.py`](scripts/auto_sync.py) 监听工作区文件变动，自动通过 `rsync` 热更新 `homeserver` 站点并提交推送至 GitHub `origin/master`。
+  - 终端直接启动后台监听：`nohup python3 scripts/auto_sync.py >/dev/null 2>&1 &`（日志见 `~/Library/Logs/86wubi-sync.log`）。
+  - 如需 macOS `launchd` 开机自启（见 [`deploy/com.arthur.86wubi.sync.plist`](deploy/com.arthur.86wubi.sync.plist)），需先在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」允许 `/usr/bin/python3` 访问 OneDrive `CloudStorage` 目录。
 
 ## 重新生成离线数据（可选）
 

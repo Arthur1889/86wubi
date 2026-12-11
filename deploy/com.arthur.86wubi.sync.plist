@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.arthur.86wubi.sync</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/usr/bin/python3</string>
+		<string>/Users/arthur/OneDrive/ai/work/ubuntu/wubi/scripts/auto_sync.py</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>/Users/arthur/OneDrive/ai/work/ubuntu/wubi</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<key>HOME</key>
+		<string>/Users/arthur</string>
+		<key>LANG</key>
+		<string>en_US.UTF-8</string>
+	</dict>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>StandardOutPath</key>
+	<string>/Users/arthur/Library/Logs/86wubi-sync-launchd.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/arthur/Library/Logs/86wubi-sync-launchd.log</string>
+</dict>
+</plist>
