@@ -499,6 +499,13 @@ button:hover {
 	margin-top: 2px;
 }
 
+.inline-error {
+	margin-top: 8px;
+	font-size: 0.85rem;
+	color: var(--danger);
+	font-weight: 600;
+}
+
 #cursor {
 	display: inline-block;
 	width: 2px;

@@ -63,12 +63,14 @@ function WubiApp() {
 		fusionCustomWords: localStorage.getItem("wubi_custom_hf_words_v1") || "",
 		fusionTargetLength: 420,
 		fusionBaseArticleId: (data.articles || []).find(a => a.id === "chun")?.id || (data.articles[0]?.id || ""),
+		fusionError: "",
 
 		// Custom article / editor drawer
 		showEditor: false,
 		editorTitle: "",
 		editorContent: "",
 		editorIsNew: false,
+		editorError: "",
 
 		// Typing speed stats for article mode
 		sessionStartMs: 0,
@@ -600,6 +602,10 @@ function WubiApp() {
 
 		jumpProgress() {
 			this.progress = Math.max(0, Math.min(Number(this.progress) || 0, this.target.length));
+			if (this.progress < this.target.length) {
+				this.sessionCompletedRecorded = false;
+				this.sessionEndMs = 0;
+			}
 			this.advanceSkippable();
 			this.$nextTick(() => this.moveInputBox());
 		},
@@ -629,11 +635,18 @@ function WubiApp() {
 			this.showFusionPanel = !this.showFusionPanel;
 			if (this.showFusionPanel) {
 				this.showEditor = false;
+				this.fusionError = "";
 			}
 			this.$nextTick(() => this.triggerMoveInputBox());
 		},
 
+		selectAllFusionGroups(selected) {
+			this.fusionSelectedGroupIds = selected ? this.highFreqGroups.map(g => g.id) : [];
+			this.fusionError = "";
+		},
+
 		toggleFusionGroup(id) {
+			this.fusionError = "";
 			if (this.fusionSelectedGroupIds.includes(id)) {
 				this.fusionSelectedGroupIds = this.fusionSelectedGroupIds.filter(x => x !== id);
 			} else {
@@ -642,6 +655,7 @@ function WubiApp() {
 		},
 
 		onCustomHfWordsChange() {
+			this.fusionError = "";
 			localStorage.setItem("wubi_custom_hf_words_v1", this.fusionCustomWords || "");
 			this.rebuildHfIndex();
 			this.analyzeTargetPhrases();
@@ -654,6 +668,10 @@ function WubiApp() {
 			if (idx < 0) idx = this.target.indexOf(word, 0);
 			if (idx < 0) return;
 			this.progress = idx;
+			if (this.progress < this.target.length) {
+				this.sessionCompletedRecorded = false;
+				this.sessionEndMs = 0;
+			}
 			this.saveProgress();
 			this.$nextTick(() => {
 				this.moveInputBox();
@@ -666,9 +684,32 @@ function WubiApp() {
 			if (!topWords.length) return;
 			this.fusionCustomWords = topWords.join(" ");
 			this.onCustomHfWordsChange();
+			this.showPhraseList = false;
 			this.showFusionPanel = true;
 			this.showEditor = false;
-			this.$nextTick(() => this.triggerMoveInputBox());
+			this.fusionError = "";
+			this.$nextTick(() => {
+				this.triggerMoveInputBox();
+				if (this.$refs.fusionPanel && typeof this.$refs.fusionPanel.scrollIntoView === "function") {
+					this.$refs.fusionPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+				}
+				if (this.$refs.fusionCustomInput) {
+					this.$refs.fusionCustomInput.focus();
+				}
+			});
+		},
+
+		generateReinforceFromArticle() {
+			const topWords = this.articlePhraseStats.uniquePhrases.slice(0, 24).map(p => p.word);
+			if (!topWords.length) return;
+			const curr = this.getCurrentArticle();
+			const baseTitle = curr ? curr.title : "当前篇目";
+			this.fusionCustomWords = topWords.join(" ");
+			this.onCustomHfWordsChange();
+			const paras = this.pickFusionParagraphs(topWords, topWords, 380);
+			const title = `高频强化 · ${baseTitle}`;
+			const body = `${title}\n\n${paras.join("\n\n")}`;
+			this.saveGeneratedFusionArticle(title, body);
 		},
 
 		buildWeavingSentence(batch, idx) {
@@ -763,9 +804,30 @@ function WubiApp() {
 			return paragraphs;
 		},
 
+		saveGeneratedFusionArticle(title, body) {
+			const newId = `custom_hf_${Date.now()}`;
+			this.customArticles.push({
+				id: newId,
+				title,
+				category: "高频融合",
+				text: body,
+			});
+			this.currentArticleId = newId;
+			this.progressMap[newId] = 0;
+			localStorage.setItem("wubi_custom_articles_v1", JSON.stringify(this.customArticles));
+			localStorage.setItem("wubi_progress_v1", JSON.stringify(this.progressMap));
+			this.showFusionPanel = false;
+			this.fusionError = "";
+			this.loadArticle(newId);
+		},
+
 		generateFusionArticle() {
 			const { customList, allTargets } = this.collectFusionTargets();
-			if (allTargets.length === 0) return;
+			if (allTargets.length === 0) {
+				this.fusionError = "请至少勾选一个高频词库，或输入至少一个 2 字以上的中文词语。";
+				return;
+			}
+			this.fusionError = "";
 
 			let title = "";
 			let body = "";
@@ -799,19 +861,7 @@ function WubiApp() {
 				body = `${title}\n\n${paras.join("\n\n")}`;
 			}
 
-			const newId = `custom_hf_${Date.now()}`;
-			this.customArticles.push({
-				id: newId,
-				title,
-				category: "高频融合",
-				text: body,
-			});
-			this.currentArticleId = newId;
-			this.progressMap[newId] = 0;
-			localStorage.setItem("wubi_custom_articles_v1", JSON.stringify(this.customArticles));
-			localStorage.setItem("wubi_progress_v1", JSON.stringify(this.progressMap));
-			this.showFusionPanel = false;
-			this.loadArticle(newId);
+			this.saveGeneratedFusionArticle(title, body);
 		},
 
 		openEditor(asNew) {
@@ -821,6 +871,7 @@ function WubiApp() {
 				return;
 			}
 			this.showFusionPanel = false;
+			this.editorError = "";
 			const curr = this.getCurrentArticle();
 			this.editorIsNew = asNew;
 			if (asNew) {
@@ -838,7 +889,12 @@ function WubiApp() {
 
 		saveCustomArticle() {
 			const cleanText = (this.editorContent || "").trim();
-			if (!cleanText) return;
+			if (!cleanText) {
+				this.editorError = "请先粘贴或输入练习正文内容。";
+				if (this.$refs.editorTextarea) this.$refs.editorTextarea.focus();
+				return;
+			}
+			this.editorError = "";
 			const cleanTitle = (this.editorTitle || "").trim() || `自定义文章 ${this.customArticles.length + 1}`;
 
 			if (!this.editorIsNew && this.isCustomCurrent()) {
@@ -874,8 +930,10 @@ function WubiApp() {
 			const delId = this.currentArticleId;
 			this.customArticles = this.customArticles.filter(a => a.id !== delId);
 			delete this.progressMap[delId];
+			delete this.completedMap[delId];
 			localStorage.setItem("wubi_custom_articles_v1", JSON.stringify(this.customArticles));
 			localStorage.setItem("wubi_progress_v1", JSON.stringify(this.progressMap));
+			localStorage.setItem("wubi_completed_v1", JSON.stringify(this.completedMap));
 			this.showEditor = false;
 			this.loadArticle(this.builtinArticles[0].id);
 		},
@@ -1039,7 +1097,7 @@ function WubiApp() {
 		resetRadicalStats() {
 			this.radicalStats = { correct: 0, total: 0, streak: 0, bestStreak: 0 };
 			this.radicalMistakes = [];
-			this.pickNextRadical(true);
+			this.rebuildRadicalPool();
 		}
 	};
 }

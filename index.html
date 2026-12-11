@@ -39,7 +39,7 @@
 					练习篇目：
 					<select :value="currentArticleId" @change="loadArticle($event.target.value)">
 						<template x-for="art in getAllArticles()" :key="art.id">
-							<option :value="art.id" x-text="formatArticleOption(art)"></option>
+							<option :value="art.id" :selected="art.id === currentArticleId" x-text="formatArticleOption(art)"></option>
 						</template>
 					</select>
 				</label>
@@ -107,7 +107,7 @@
 			</div>
 
 			<!-- 高频词汇融合文章生成器抽屉 -->
-			<div class="fusion-box" x-show="showFusionPanel">
+			<div class="fusion-box" x-show="showFusionPanel" x-ref="fusionPanel">
 				<div class="fusion-head">
 					<strong>高频词汇融合文章生成器</strong>
 					<span class="fusion-desc">将选定高频词或自定义重点词融合进自然语境短文，或穿插进已有文章段落中进行整词连打强化。</span>
@@ -135,7 +135,7 @@
 							基准文章：
 							<select x-model="fusionBaseArticleId">
 								<template x-for="art in getAllArticles()" :key="art.id">
-									<option :value="art.id" x-text="`[${art.category}] ${art.title}`"></option>
+									<option :value="art.id" :selected="art.id === fusionBaseArticleId" x-text="`[${art.category}] ${art.title}`"></option>
 								</template>
 							</select>
 						</label>
@@ -143,6 +143,8 @@
 				</div>
 				<div class="fusion-groups">
 					<span class="fusion-label">纳入高频词库：</span>
+					<button type="button" class="btn-compact" @click="selectAllFusionGroups(true)">全选</button>
+					<button type="button" class="btn-compact" @click="selectAllFusionGroups(false)">清空</button>
 					<template x-for="grp in highFreqGroups" :key="grp.id">
 						<label class="fusion-group-tag">
 							<input type="checkbox" :checked="fusionSelectedGroupIds.includes(grp.id)" @change="toggleFusionGroup(grp.id)">
@@ -151,10 +153,11 @@
 					</template>
 				</div>
 				<div class="fusion-row" style="margin-top: 8px;">
-					<input type="text" x-model="fusionCustomWords" @change="onCustomHfWordsChange()" placeholder="自定义重点高频词（空格或逗号分隔，如：因为 所以 配置文件 循序渐进；同步高亮全站文章）" style="flex: 1 1 360px;">
+					<input type="text" x-ref="fusionCustomInput" x-model="fusionCustomWords" @change="onCustomHfWordsChange()" placeholder="自定义重点高频词（空格或逗号分隔，如：因为 所以 配置文件 循序渐进；同步高亮全站文章）" style="flex: 1 1 360px;">
 					<button type="button" class="btn-primary" @click="generateFusionArticle()">生成并开始练习</button>
 					<button type="button" @click="toggleFusionPanel()">取消</button>
 				</div>
+				<div class="inline-error" x-show="fusionError" x-text="fusionError"></div>
 			</div>
 
 			<!-- 自定义文章编辑抽屉 -->
@@ -165,7 +168,8 @@
 					<button type="button" @click="showEditor = false">取消</button>
 					<button type="button" class="btn-danger" x-show="!editorIsNew && isCustomCurrent()" @click="deleteCurrentCustomArticle()">删除此文章</button>
 				</div>
-				<textarea x-model="editorContent" x-ref="editorTextarea" placeholder="在这里粘贴任意中文文章、笔记或词句..."></textarea>
+				<div class="inline-error" x-show="editorError" x-text="editorError" style="margin-bottom: 6px;"></div>
+				<textarea x-model="editorContent" x-ref="editorTextarea" @input="editorError = ''" placeholder="在这里粘贴任意中文文章、笔记或词句..."></textarea>
 			</div>
 		</div>
 
@@ -230,7 +234,7 @@
 					<button type="button" class="btn-primary" @click="markArticleCompleted()" x-text="sessionCompletedRecorded ? `✓ 已完成打卡（累计 ${getCompletionRecord()?.count || 1} 次）` : '✓ 完成打卡并记录成绩'"></button>
 					<button type="button" class="btn-accent-soft" @click="goToNextArticle()" x-show="getAllArticles().length > 1" x-text="`下一篇：${getNextArticle()?.title || ''} →`"></button>
 					<button type="button" @click="resetProgress()">再来一遍</button>
-					<button type="button" @click="fillFusionFromArticle()" x-show="articlePhraseStats.uniquePhrases.length > 0">用本篇高频词生成强化篇</button>
+					<button type="button" @click="generateReinforceFromArticle()" x-show="articlePhraseStats.uniquePhrases.length > 0">用本篇高频词生成强化篇</button>
 				</div>
 			</div>
 		</div>
