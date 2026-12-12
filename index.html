@@ -153,8 +153,9 @@
 				<label>
 					输入框：
 					<select :value="inputDockMode" @change="setInputDockMode($event.target.value)">
-						<option value="top">固定正文上方（不遮挡）</option>
-						<option value="follow">跟随光标浮窗</option>
+						<option value="top">顶部拆字 + 光标候选（推荐）</option>
+						<option value="dock_top">全固定顶部（正文零浮窗）</option>
+						<option value="follow">完整跟随光标浮窗</option>
 					</select>
 				</label>
 
@@ -293,26 +294,92 @@
 		</div>
 
 		<!-- 正文与跟字输入区 -->
-		<div id="article-stage" class="panel article-stage" :class="{ 'docked-mode': inputDockMode === 'top' }" @click="focusArticleInput()">
-			<div id="inputbox" :class="{ 'docked-top': inputDockMode === 'top' }" x-show="!isArticleFinished()" @click.stop>
+		<div id="article-stage" class="panel article-stage" :class="{ 'docked-mode': inputDockMode === 'top', 'all-docked-mode': inputDockMode === 'dock_top' }" @click="focusArticleInput()">
+			<!-- 顶部固定拆字与词组提示栏（top 模式时固定正文上方，不与文字和候选窗互挡） -->
+			<div
+				id="hint-dock"
+				class="top-stage-bar"
+				x-show="!isArticleFinished() && inputDockMode === 'top'"
+				@click.stop="focusArticleInput()"
+			>
+				<div class="hint-dock-card">
+					<div class="hint-dock-main">
+						<div class="dock-status-row">
+							<span class="dock-focus-pill" :class="{ active: inputFocused }" x-text="inputFocused ? (inputMode === 'builtin' ? '⌨️ 光标直打已就绪（直接敲 a-z）' : '⌨️ 光标输入已就绪（候选框紧贴待打字）') : '🖱 点击正文或此处开始输入'"></span>
+							<span class="dock-error-inline" x-show="directError" x-text="directError"></span>
+						</div>
+						<div class="phrase-hint-card" x-show="showPhraseHint && getActivePhrase()">
+							<span class="phrase-pill">词组连打</span>
+							<strong class="phrase-word" x-text="getActivePhrase()?.text || ''"></strong>
+							<code class="phrase-code" x-text="(getActivePhrase()?.code || '').toUpperCase()"></code>
+							<span class="phrase-step" x-text="getActivePhraseProgressText(getActivePhrase())"></span>
+						</div>
+					</div>
+
+					<div class="inputbox-side" x-show="progress < target.length">
+						<div class="decomp-preview" x-show="!isStopWord(getCurrentChar())">
+							<template x-if="showDecompImg">
+								<div class="decomp-img-wrap">
+									<template x-if="hasCachedGif(getCurrentChar())">
+										<img :src="`cache/${encodeURIComponent(getCurrentChar())}.gif`" :alt="getCurrentChar()">
+									</template>
+									<template x-if="!hasCachedGif(getCurrentChar())">
+										<span class="decomp-fallback" x-text="getCurrentChar()"></span>
+									</template>
+								</div>
+							</template>
+							<div class="code-badge" x-show="showCodeHint">
+								<span x-text="formatCharCodeHint(getCurrentChar())"></span>
+								<button type="button" class="btn-inline-link" @click.stop="openLookupFor(getCurrentChar())">拆解详情</button>
+							</div>
+						</div>
+						<div class="code-badge" x-show="isStopWord(getCurrentChar()) && showCodeHint">
+							<span x-text="`当前字符：${getCurrentChar()}`"></span>
+						</div>
+					</div>
+				</div>
+			</div>
+
+			<div
+				id="inputbox"
+				:class="{
+					'caret-mode': inputDockMode === 'top',
+					'caret-active': inputDockMode === 'top' && isCaretActive(),
+					'caret-idle': inputDockMode === 'top' && !isCaretActive(),
+					'docked-top': inputDockMode === 'dock_top',
+					'follow-mode': inputDockMode === 'follow'
+				}"
+				x-show="!isArticleFinished()"
+				@click.stop
+			>
 				<div class="inputbox-main">
+					<!-- 跟随模式时将词组提示放在输入框上方，避免系统候选框遮挡 -->
+					<div class="phrase-hint-card follow-phrase-top" x-show="inputDockMode === 'follow' && showPhraseHint && getActivePhrase()">
+						<span class="phrase-pill">词组连打</span>
+						<strong class="phrase-word" x-text="getActivePhrase()?.text || ''"></strong>
+						<code class="phrase-code" x-text="(getActivePhrase()?.code || '').toUpperCase()"></code>
+						<span class="phrase-step" x-text="getActivePhraseProgressText(getActivePhrase())"></span>
+					</div>
+
 					<!-- 系统输入法输入框 -->
 					<input
 						x-show="inputMode === 'ime'"
 						id="inputtext"
 						type="text"
 						x-model="inputtext"
-						@compositionstart="isComposing = true"
+						@focus="inputFocused = true"
+						@blur="inputFocused = false"
+						@compositionstart="onCompositionStart()"
 						@compositionend="isComposing = false; $nextTick(() => onTextChanged())"
 						@input="if (!isComposing) onTextChanged()"
 						@keydown="onImeKeydown($event)"
 						@keyup.enter="onEnterKey()"
 						@keydown.tab.prevent="togglePref('showCodeHint', 'wubi_show_code'); if (showCodeHint) recordWeakTarget(progress, 'hint')"
-						placeholder="切至五笔86开始输入"
+						:placeholder="inputDockMode === 'top' ? '' : '切至五笔86开始输入'"
 						autocomplete="off"
 					>
 
-					<!-- 内置86五笔直打输入框 -->
+					<!-- 内置86五笔直打输入框与候选栏 -->
 					<div x-show="inputMode === 'builtin'" class="direct-box">
 						<div class="direct-input-row">
 							<input
@@ -320,25 +387,28 @@
 								type="text"
 								readonly
 								:value="directBuffer.toUpperCase()"
+								@focus="inputFocused = true"
+								@blur="inputFocused = false"
 								@keydown="onBuiltinKeydown($event)"
-								placeholder="保持英文直接敲 a-z（z 通配）"
+								:placeholder="inputDockMode === 'top' ? '' : '保持英文直接敲 a-z（z 通配）'"
 								autocomplete="off"
 							>
-							<span class="direct-badge">直打</span>
+							<span class="direct-badge" x-show="inputDockMode !== 'top' || directBuffer.length > 0">直打</span>
 						</div>
-						<div class="direct-cands" x-show="directBuffer.length > 0">
+						<div class="direct-cands" x-show="directBuffer.length > 0 || inputDockMode === 'dock_top'">
 							<template x-for="(cand, idx) in getDirectCandidates()" :key="`${cand.text}_${idx}`">
 								<button type="button" class="cand-btn" :class="{ first: idx === 0 }" @click="commitDirectCandidate(idx)">
 									<span class="cand-idx" x-text="`${idx + 1}.`"></span>
 									<span x-text="cand.text"></span>
 								</button>
 							</template>
-							<span class="cand-empty" x-show="getDirectCandidates().length === 0">无匹配编码（Backspace 回改）</span>
+							<span class="cand-empty" x-show="directBuffer.length > 0 && getDirectCandidates().length === 0">无匹配编码（Backspace 回改）</span>
+							<span class="cand-placeholder" x-show="directBuffer.length === 0 && inputDockMode === 'dock_top'">敲 a-z 出字 · 空格选首选 · 1-9 选重码</span>
 						</div>
-						<div class="inline-error" style="margin-top: 4px; font-size: 11.5px;" x-show="directError" x-text="directError"></div>
+						<div class="inline-error" style="margin-top: 4px; font-size: 11.5px;" x-show="inputDockMode !== 'top' && directError" x-text="directError"></div>
 					</div>
 
-					<div class="phrase-hint-card" x-show="showPhraseHint && getActivePhrase()">
+					<div class="phrase-hint-card" x-show="inputDockMode === 'dock_top' && showPhraseHint && getActivePhrase()">
 						<span class="phrase-pill">词组连打</span>
 						<strong class="phrase-word" x-text="getActivePhrase()?.text || ''"></strong>
 						<code class="phrase-code" x-text="(getActivePhrase()?.code || '').toUpperCase()"></code>
@@ -346,7 +416,7 @@
 					</div>
 				</div>
 
-				<div class="inputbox-side" x-show="progress < target.length">
+				<div class="inputbox-side" x-show="inputDockMode !== 'top' && progress < target.length">
 					<div class="decomp-preview" x-show="!isStopWord(getCurrentChar())">
 						<template x-if="showDecompImg">
 							<div class="decomp-img-wrap">

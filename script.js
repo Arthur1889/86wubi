@@ -102,8 +102,9 @@ function WubiApp() {
 		// Input engine & layout prefs
 		inputMode: localStorage.getItem("wubi_input_mode") || "ime", // 'ime' | 'builtin'
 		autoCommitUnique4: localStorage.getItem("wubi_auto_commit4") !== "0",
-		inputDockMode: localStorage.getItem("wubi_input_dock") || "top", // 'top' | 'follow'
+		inputDockMode: localStorage.getItem("wubi_input_dock") || "top", // 'top' | 'dock_top' | 'follow'
 		showArticleKb: localStorage.getItem("wubi_show_article_kb") === "1",
+		inputFocused: false,
 		directBuffer: "",
 		directError: "",
 		directCodeMap: new Map(),
@@ -290,20 +291,16 @@ function WubiApp() {
 			this.directError = "";
 			this.inputtext = "";
 			this.touchLocalState();
-			this.$nextTick(() => {
-				this.moveInputBox();
-				this.focusArticleInput();
-			});
+			this.scheduleMoveInputBox();
+			this.$nextTick(() => this.focusArticleInput());
 		},
 
 		setInputDockMode(dockVal) {
-			this.inputDockMode = dockVal === "top" ? "top" : "follow";
+			this.inputDockMode = (dockVal === "dock_top" || dockVal === "follow") ? dockVal : "top";
 			localStorage.setItem("wubi_input_dock", this.inputDockMode);
 			this.touchLocalState();
-			this.$nextTick(() => {
-				this.moveInputBox();
-				this.focusArticleInput();
-			});
+			this.scheduleMoveInputBox();
+			this.$nextTick(() => this.focusArticleInput());
 		},
 
 		setFontSize(sz) {
@@ -508,10 +505,8 @@ function WubiApp() {
 			this.showFusionPanel = false;
 			this.analyzeTargetPhrases();
 			this.advanceSkippable();
-			this.$nextTick(() => {
-				this.moveInputBox();
-				this.focusArticleInput();
-			});
+			this.scheduleMoveInputBox();
+			this.$nextTick(() => this.focusArticleInput());
 		},
 
 		saveProgress() {
@@ -771,7 +766,8 @@ function WubiApp() {
 
 		getCurrentCharClass() {
 			const active = this.getActivePhrase();
-			return active && this.highlightPhrases ? "char-current hf-word hf-active" : "char-current";
+			const base = active && this.highlightPhrases ? "char-current hf-word hf-active" : "char-current";
+			return (this.inputDockMode === "top" && !this.inputFocused) ? `${base} cursor-blurred` : base;
 		},
 
 		getCurrentCharTitle() {
@@ -858,28 +854,56 @@ function WubiApp() {
 			this.saveProgress();
 		},
 
+		isCaretActive() {
+			if (this.inputMode === "builtin") {
+				return Boolean(this.directBuffer);
+			}
+			return Boolean(this.isComposing || (this.inputtext && this.inputtext.length > 0));
+		},
+
 		focusArticleInput() {
 			if (this.mode !== "article" || this.showEditor || this.showFusionPanel || this.showStatsPanel || this.isArticleFinished()) {
 				return;
 			}
+			if (window.getSelection && window.getSelection().toString()) {
+				return;
+			}
 			const elId = this.inputMode === "builtin" ? "directinput" : "inputtext";
 			const el = document.getElementById(elId);
-			if (el) el.focus();
+			if (el) {
+				try {
+					el.focus({ preventScroll: true });
+				} catch (_) {
+					el.focus();
+				}
+				this.moveInputBox();
+			}
 		},
 
 		moveInputBox() {
+			if (this.mode !== "article" || this.isArticleFinished()) return 0;
 			const stage = document.getElementById("article-stage");
 			const cursor = document.getElementById("cursor");
 			const box = document.getElementById("inputbox");
+			const dock = document.getElementById("hint-dock");
 			if (!stage || !cursor || !box) return 0;
 
 			const cursorRect = cursor.getBoundingClientRect();
-			const topClearance = this.inputDockMode === "top" ? Math.max(130, box.offsetHeight + 24) : 40;
-			const bottomClearance = window.innerHeight - 60;
-			if (cursorRect.width > 0 && (cursorRect.bottom > bottomClearance || cursorRect.top < topClearance)) {
+			if (cursorRect.width <= 0 || cursorRect.height <= 0) return 0;
+
+			const dockRect = (dock && dock.offsetHeight > 0) ? dock.getBoundingClientRect() : null;
+			const boxSelfDocked = this.inputDockMode === "dock_top" && box.offsetHeight > 0;
+			const boxRect = boxSelfDocked ? box.getBoundingClientRect() : null;
+			const minTop = dockRect
+				? dockRect.bottom + 4
+				: (boxRect ? boxRect.bottom + 4 : 40);
+			const bottomReserve = this.inputDockMode === "dock_top" ? 60 : 170;
+			const bottomClearance = Math.max(minTop + 70, window.innerHeight - bottomReserve);
+
+			if (!this.isComposing && (cursorRect.bottom > bottomClearance || cursorRect.top < minTop)) {
 				cursor.scrollIntoView({ block: "center", behavior: "auto" });
 			}
-			if (this.inputDockMode === "top") {
+			if (this.inputDockMode === "dock_top") {
 				box.style.left = "";
 				box.style.top = "";
 				return 1;
@@ -888,13 +912,34 @@ function WubiApp() {
 			const updatedStageRect = stage.getBoundingClientRect();
 			const updatedCursorRect = cursor.getBoundingClientRect();
 			const rawLeft = updatedCursorRect.left - updatedStageRect.left;
-			const rawTop = updatedCursorRect.bottom - updatedStageRect.top + 6;
-			const maxLeft = Math.max(8, stage.clientWidth - Math.max(box.offsetWidth, 190) - 8);
+			const isCaretTop = this.inputDockMode === "top";
+			let rawTop = updatedCursorRect.bottom - updatedStageRect.top + (isCaretTop ? 4 : 6);
+
+			const boxW = Math.max(box.offsetWidth || 0, isCaretTop ? 120 : 200);
+			const maxLeft = Math.max(8, stage.clientWidth - boxW - 8);
 			const clampedLeft = Math.max(8, Math.min(rawLeft, maxLeft));
+
+			if (this.inputDockMode === "follow") {
+				const boxH = box.offsetHeight || 160;
+				const spaceBelow = window.innerHeight - updatedCursorRect.bottom;
+				const spaceAbove = updatedCursorRect.top - 20;
+				if (spaceBelow < boxH + 16 && spaceAbove > spaceBelow && updatedCursorRect.top - updatedStageRect.top >= boxH + 10) {
+					rawTop = updatedCursorRect.top - updatedStageRect.top - boxH - 6;
+				}
+			}
 
 			box.style.left = `${Math.round(clampedLeft)}px`;
 			box.style.top = `${Math.round(rawTop)}px`;
 			return Math.round(clampedLeft) * 10007 + Math.round(rawTop);
+		},
+
+		scheduleMoveInputBox() {
+			this.$nextTick(() => {
+				this.moveInputBox();
+				if (typeof requestAnimationFrame === "function") {
+					requestAnimationFrame(() => this.moveInputBox());
+				}
+			});
 		},
 
 		triggerMoveInputBox() {
@@ -977,7 +1022,7 @@ function WubiApp() {
 			}
 
 			this.saveProgress();
-			this.$nextTick(() => this.moveInputBox());
+			this.scheduleMoveInputBox();
 			return unmatched;
 		},
 
@@ -989,9 +1034,18 @@ function WubiApp() {
 			this.inputtext = this.applyTypedText(this.inputtext || "");
 		},
 
+		onCompositionStart() {
+			this.isComposing = true;
+			this.scheduleMoveInputBox();
+		},
+
 		onImeKeydown(e) {
 			if (e.key === "Backspace") {
 				this.sessionBackspaces += 1;
+				return;
+			}
+			if (!this.isComposing && e.key && e.key !== "Tab" && e.key !== "Escape") {
+				this.moveInputBox();
 			}
 		},
 
@@ -1003,6 +1057,7 @@ function WubiApp() {
 				this.sessionWrongCount += 1;
 				this.recordWeakTarget(this.progress, "error");
 				this.directBuffer = "";
+				this.scheduleMoveInputBox();
 				return;
 			}
 			this.directError = "";
@@ -1031,6 +1086,7 @@ function WubiApp() {
 					this.directBuffer = "";
 					this.directError = "";
 					this.sessionBackspaces += 1;
+					this.scheduleMoveInputBox();
 				}
 				return;
 			}
@@ -1040,6 +1096,7 @@ function WubiApp() {
 				this.directError = "";
 				if (this.directBuffer.length > 0) {
 					this.directBuffer = this.directBuffer.slice(0, -1);
+					this.scheduleMoveInputBox();
 				}
 				return;
 			}
@@ -1079,6 +1136,7 @@ function WubiApp() {
 						this.commitDirectCandidate(0);
 					}
 				}
+				this.scheduleMoveInputBox();
 				return;
 			}
 
@@ -1114,7 +1172,7 @@ function WubiApp() {
 			}
 			this.directBuffer = "";
 			this.advanceSkippable();
-			this.$nextTick(() => this.moveInputBox());
+			this.scheduleMoveInputBox();
 		},
 
 		resetProgress() {
@@ -1139,10 +1197,8 @@ function WubiApp() {
 			this.sessionCompletedRecorded = false;
 			this.wpm = 0;
 			this.advanceSkippable();
-			this.$nextTick(() => {
-				this.moveInputBox();
-				this.focusArticleInput();
-			});
+			this.scheduleMoveInputBox();
+			this.$nextTick(() => this.focusArticleInput());
 		},
 
 		togglePhraseList() {
@@ -1192,7 +1248,7 @@ function WubiApp() {
 			this.rebuildDirectEngineIndex();
 			this.analyzeTargetPhrases();
 			this.touchLocalState();
-			this.$nextTick(() => this.moveInputBox());
+			this.scheduleMoveInputBox();
 		},
 
 		jumpToPhrase(word) {
@@ -1207,10 +1263,8 @@ function WubiApp() {
 			}
 			this.directBuffer = "";
 			this.saveProgress();
-			this.$nextTick(() => {
-				this.moveInputBox();
-				this.focusArticleInput();
-			});
+			this.scheduleMoveInputBox();
+			this.$nextTick(() => this.focusArticleInput());
 		},
 
 		fillFusionFromArticle() {
@@ -1701,7 +1755,7 @@ function WubiApp() {
 				if (json && json.data) {
 					this.mergeSyncPayload(json.data);
 					this.progress = Math.min(Number(this.progressMap[this.currentArticleId]) || 0, this.target.length);
-					this.$nextTick(() => this.moveInputBox());
+					this.scheduleMoveInputBox();
 				}
 				this.syncStatus = "synced";
 				this.syncMessage = `已云同步 (${new Date().toLocaleTimeString()})`;
