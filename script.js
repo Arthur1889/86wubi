@@ -1,5 +1,5 @@
 function WubiApp() {
-	const data = window.WUBI_DATA || { articles: [], keys: [], cachedChars: "", charCodes: {} };
+	const data = window.WUBI_DATA || { articles: [], keys: [], highFreqGroups: [], fusionSentences: [], cachedChars: "", charCodes: {} };
 	const cachedSet = new Set(data.cachedChars || "");
 	const keyMap = Object.fromEntries((data.keys || []).map(k => [k.key, k]));
 
@@ -11,11 +11,33 @@ function WubiApp() {
 	const stopChars = "'\"()[]{}<>.,:;!?*&^%$#@~`-_=+/\\|abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789，。、“”《》——！？：、‘’；（）【】";
 	const punctSet = new Set("'\"()[]{}<>.,:;!?*&^%$#@~`-_=+/\\|，。、“”《》——！？：、‘’；（）【】·…—");
 
+	const DIRECT_PUNCT_MAP = {
+		",": "，",
+		".": "。",
+		"?": "？",
+		"!": "！",
+		":": "：",
+		";": "；",
+		"(": "（",
+		")": "）",
+		"[": "【",
+		"]": "】",
+		"<": "《",
+		">": "》",
+		"\\": "、",
+		"/": "、",
+		"-": "—",
+	};
+
 	const QWERTY_ROWS = [
 		["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
 		["a", "s", "d", "f", "g", "h", "j", "k", "l"],
 		["z", "x", "c", "v", "b", "n", "m"]
 	];
+
+	const IDLE_PAUSE_MS = 5000;
+	const HESITATE_MIN_MS = 2800;
+	const HESITATE_MAX_MS = 15000;
 
 	function safeReadJson(key, fallback) {
 		try {
@@ -26,16 +48,46 @@ function WubiApp() {
 		}
 	}
 
+	function buildCharRankMap() {
+		const rankMap = new Map();
+		let rank = 1;
+		for (const id of ["top500", "mid500", "tail500", "hf_daily_fusion", "hf_work_fusion", "bingdeng", "chun"]) {
+			const art = (data.articles || []).find(a => a.id === id);
+			if (!art) continue;
+			for (const ch of art.text || "") {
+				if (ch >= "\u4e00" && ch <= "\u9fff" && !rankMap.has(ch)) {
+					rankMap.set(ch, rank++);
+				}
+			}
+		}
+		return rankMap;
+	}
+
+	const charRankMap = buildCharRankMap();
+
 	return {
 		mode: localStorage.getItem("wubi_mode") || "article",
 		darkMode: localStorage.getItem("wubi_dark") === "1",
 		fontSize: localStorage.getItem("wubi_font_size") || "md",
+		focusMode: false,
+
+		// Input engine & layout prefs
+		inputMode: localStorage.getItem("wubi_input_mode") || "ime", // 'ime' | 'builtin'
+		autoCommitUnique4: localStorage.getItem("wubi_auto_commit4") !== "0",
+		inputDockMode: localStorage.getItem("wubi_input_dock") || "follow", // 'follow' | 'top'
+		showArticleKb: localStorage.getItem("wubi_show_article_kb") === "1",
+		directBuffer: "",
+		directError: "",
+		directCodeMap: new Map(),
+		charCollisionMap: new Map(),
 
 		// Article mode state
 		builtinArticles: data.articles || [],
 		customArticles: safeReadJson("wubi_custom_articles_v1", []),
 		progressMap: safeReadJson("wubi_progress_v1", {}),
 		completedMap: safeReadJson("wubi_completed_v1", {}),
+		weakCharsMap: safeReadJson("wubi_weak_chars_v1", {}),
+		practiceHistory: safeReadJson("wubi_history_v1", []),
 		currentArticleId: localStorage.getItem("wubi_selected_article") || (data.articles[0]?.id || "bingdeng"),
 		target: "",
 		progress: 0,
@@ -58,6 +110,7 @@ function WubiApp() {
 		articlePhraseStats: { totalOccurrences: 0, phraseCharCount: 0, cjkCharCount: 0, coveragePct: 0, uniquePhrases: [] },
 		showPhraseList: false,
 		showFusionPanel: false,
+		showStatsPanel: false,
 		fusionMode: "contextual",
 		fusionSelectedGroupIds: (data.highFreqGroups || []).map(g => g.id),
 		fusionCustomWords: localStorage.getItem("wubi_custom_hf_words_v1") || "",
@@ -72,21 +125,40 @@ function WubiApp() {
 		editorIsNew: false,
 		editorError: "",
 
-		// Typing speed stats for article mode
+		// Typing speed & precision metrics for article mode
 		sessionStartMs: 0,
 		sessionEndMs: 0,
+		activeAccumMs: 0,
+		lastActiveTickMs: 0,
+		lastCharEnterMs: 0,
+		isTypingPaused: false,
+		idleTickerId: null,
 		sessionTyped: 0,
 		sessionPhrasesTyped: 0,
+		sessionPhraseChars: 0,
+		sessionKeystrokes: 0,
+		sessionBackspaces: 0,
+		sessionWrongCount: 0,
+		sessionWeakList: [],
 		sessionCompletedRecorded: false,
 		wpm: 0,
 		moveTimerId: null,
+
+		// Cloud sync state (homeserver SQLite)
+		syncProfileId: localStorage.getItem("wubi_sync_profile_v1") || "default",
+		stateUpdatedAt: Number(localStorage.getItem("wubi_state_updated_at_v1") || "0"),
+		syncStatus: "idle", // 'idle' | 'syncing' | 'synced' | 'offline'
+		syncMessage: "",
+		syncTimerId: null,
+		importExportMsg: "",
 
 		// Radical practice state
 		radicalScope: localStorage.getItem("wubi_radical_scope") || "all",
 		showRadicalHint: localStorage.getItem("wubi_radical_hint") !== "0",
 		showKeyboardMap: localStorage.getItem("wubi_show_kb") !== "0",
 		radicalPool: [],
-		radicalMistakes: [],
+		radicalMistakes: safeReadJson("wubi_radical_mistakes_v1", []),
+		radicalItemStats: safeReadJson("wubi_radical_item_stats_v1", {}),
 		currentPrompt: null,
 		radicalState: "", // '', 'ok', 'err'
 		radicalMessage: "",
@@ -100,7 +172,6 @@ function WubiApp() {
 
 		init() {
 			this.applyDarkClass();
-			// Migrate old single-article localStorage if present cleanly
 			const legacyTarget = localStorage.getItem("target");
 			if (legacyTarget && this.customArticles.length === 0) {
 				const matched = this.builtinArticles.find(a => a.text === legacyTarget.trim());
@@ -121,12 +192,20 @@ function WubiApp() {
 			}
 
 			this.rebuildHfIndex();
+			this.rebuildDirectEngineIndex();
 			this.loadArticle(this.currentArticleId);
 			this.rebuildRadicalPool();
+			this.pullCloudState();
 
 			window.addEventListener("resize", () => {
 				if (this.mode === "article") {
 					this.triggerMoveInputBox();
+				}
+			});
+			window.addEventListener("keydown", e => {
+				if (e.key === "Escape" && this.focusMode) {
+					this.focusMode = false;
+					this.$nextTick(() => this.triggerMoveInputBox());
 				}
 			});
 		},
@@ -139,6 +218,21 @@ function WubiApp() {
 			this.darkMode = !this.darkMode;
 			localStorage.setItem("wubi_dark", this.darkMode ? "1" : "0");
 			this.applyDarkClass();
+			this.touchLocalState();
+		},
+
+		toggleFocusMode() {
+			this.focusMode = !this.focusMode;
+			if (this.focusMode) {
+				this.showEditor = false;
+				this.showFusionPanel = false;
+				this.showPhraseList = false;
+				this.showStatsPanel = false;
+			}
+			this.$nextTick(() => {
+				this.triggerMoveInputBox();
+				this.focusArticleInput();
+			});
 		},
 
 		setMode(nextMode) {
@@ -146,13 +240,42 @@ function WubiApp() {
 			localStorage.setItem("wubi_mode", nextMode);
 			this.imeBlockedWarn = false;
 			if (nextMode === "article") {
-				this.$nextTick(() => this.triggerMoveInputBox());
+				this.$nextTick(() => {
+					this.triggerMoveInputBox();
+					this.focusArticleInput();
+				});
+			} else {
+				this.stopIdleTicker();
 			}
+		},
+
+		setInputMode(modeVal) {
+			this.inputMode = modeVal === "builtin" ? "builtin" : "ime";
+			localStorage.setItem("wubi_input_mode", this.inputMode);
+			this.directBuffer = "";
+			this.directError = "";
+			this.inputtext = "";
+			this.touchLocalState();
+			this.$nextTick(() => {
+				this.moveInputBox();
+				this.focusArticleInput();
+			});
+		},
+
+		setInputDockMode(dockVal) {
+			this.inputDockMode = dockVal === "top" ? "top" : "follow";
+			localStorage.setItem("wubi_input_dock", this.inputDockMode);
+			this.touchLocalState();
+			this.$nextTick(() => {
+				this.moveInputBox();
+				this.focusArticleInput();
+			});
 		},
 
 		setFontSize(sz) {
 			this.fontSize = sz;
 			localStorage.setItem("wubi_font_size", sz);
+			this.touchLocalState();
 			this.$nextTick(() => this.triggerMoveInputBox());
 		},
 
@@ -162,6 +285,7 @@ function WubiApp() {
 			if (prop === "skipPunct" && this.skipPunct) {
 				this.advanceSkippable();
 			}
+			this.touchLocalState();
 			this.$nextTick(() => this.triggerMoveInputBox());
 		},
 
@@ -197,8 +321,29 @@ function WubiApp() {
 
 		getSessionDurationSec() {
 			if (!this.sessionStartMs) return 0;
-			const end = this.sessionEndMs || Date.now();
-			return Math.max(1, Math.round((end - this.sessionStartMs) / 1000));
+			let ms = this.activeAccumMs;
+			if (!this.isTypingPaused && this.lastActiveTickMs > 0 && !this.isArticleFinished()) {
+				const tail = Date.now() - this.lastActiveTickMs;
+				if (tail > 0 && tail <= IDLE_PAUSE_MS) ms += tail;
+			}
+			return Math.max(1, Math.round(ms / 1000));
+		},
+
+		getSessionKeyRate() {
+			const sec = this.getSessionDurationSec();
+			if (!sec || !this.sessionKeystrokes) return "--";
+			return `${(this.sessionKeystrokes / sec).toFixed(1)} 键/秒`;
+		},
+
+		getSessionCharLen() {
+			if (!this.sessionTyped || !this.sessionKeystrokes) return "--";
+			return `${(this.sessionKeystrokes / this.sessionTyped).toFixed(2)} 键/字`;
+		},
+
+		getPhraseHitRatio() {
+			const possible = this.articlePhraseStats?.phraseCharCount || 0;
+			if (!possible || !this.sessionPhraseChars) return "--";
+			return `${Math.min(100, Math.round((this.sessionPhraseChars / possible) * 100))}%`;
 		},
 
 		formatDuration(sec) {
@@ -212,24 +357,81 @@ function WubiApp() {
 			return this.completedMap[this.currentArticleId] || null;
 		},
 
+		startIdleTicker() {
+			if (this.idleTickerId) return;
+			this.idleTickerId = setInterval(() => {
+				if (!this.sessionStartMs || this.isArticleFinished() || this.mode !== "article") {
+					this.stopIdleTicker();
+					return;
+				}
+				if (this.lastActiveTickMs > 0 && Date.now() - this.lastActiveTickMs > IDLE_PAUSE_MS) {
+					this.isTypingPaused = true;
+				}
+			}, 1000);
+		},
+
+		stopIdleTicker() {
+			if (this.idleTickerId) {
+				clearInterval(this.idleTickerId);
+				this.idleTickerId = null;
+			}
+		},
+
+		recordTypingActivity(now) {
+			if (!this.sessionStartMs) {
+				this.sessionStartMs = now;
+				this.activeAccumMs = 0;
+				this.startIdleTicker();
+			}
+			if (this.lastActiveTickMs > 0) {
+				const delta = now - this.lastActiveTickMs;
+				if (delta > 0 && delta <= IDLE_PAUSE_MS) {
+					this.activeAccumMs += delta;
+				} else if (delta > IDLE_PAUSE_MS) {
+					this.activeAccumMs += 400; // brief resume beat after idle pause
+				}
+			}
+			this.lastActiveTickMs = now;
+			this.isTypingPaused = false;
+		},
+
 		markArticleCompleted() {
 			if (!this.target.length || this.sessionCompletedRecorded) return;
 			if (!this.sessionEndMs && this.sessionStartMs) {
 				this.sessionEndMs = Date.now();
 			}
+			this.stopIdleTicker();
 			this.progress = this.target.length;
 			this.saveProgress();
 			this.sessionCompletedRecorded = true;
+
 			const prev = this.completedMap[this.currentArticleId] || { count: 0, bestWpm: 0 };
 			const dur = this.getSessionDurationSec();
+			const currWpm = this.wpm || prev.lastWpm || 0;
 			this.completedMap[this.currentArticleId] = {
 				count: (prev.count || 0) + 1,
-				lastWpm: this.wpm || prev.lastWpm || 0,
+				lastWpm: currWpm,
 				bestWpm: Math.max(prev.bestWpm || 0, this.wpm || 0),
 				lastDurationSec: dur,
 				lastAt: new Date().toISOString(),
 			};
 			localStorage.setItem("wubi_completed_v1", JSON.stringify(this.completedMap));
+
+			const art = this.getCurrentArticle();
+			this.practiceHistory.unshift({
+				id: this.currentArticleId,
+				title: art ? art.title : this.currentArticleId,
+				wpm: currWpm,
+				keyRate: this.sessionKeystrokes && dur ? Number((this.sessionKeystrokes / dur).toFixed(1)) : 0,
+				charLen: this.sessionTyped && this.sessionKeystrokes ? Number((this.sessionKeystrokes / this.sessionTyped).toFixed(2)) : 0,
+				durationSec: dur,
+				phrasesTyped: this.sessionPhrasesTyped,
+				weakCount: this.sessionWeakList.length,
+				ts: Date.now(),
+			});
+			this.practiceHistory = this.practiceHistory.slice(0, 200);
+			localStorage.setItem("wubi_history_v1", JSON.stringify(this.practiceHistory));
+			this.touchLocalState(true);
 		},
 
 		goToNextArticle() {
@@ -245,15 +447,27 @@ function WubiApp() {
 		loadArticle(id) {
 			const art = this.getAllArticles().find(a => a.id === id) || this.builtinArticles[0];
 			if (!art) return;
+			this.stopIdleTicker();
 			this.currentArticleId = art.id;
 			localStorage.setItem("wubi_selected_article", art.id);
 			this.target = art.text;
 			this.progress = Math.min(Number(this.progressMap[art.id]) || 0, this.target.length);
 			this.inputtext = "";
+			this.directBuffer = "";
+			this.directError = "";
 			this.sessionStartMs = 0;
 			this.sessionEndMs = 0;
+			this.activeAccumMs = 0;
+			this.lastActiveTickMs = 0;
+			this.lastCharEnterMs = 0;
+			this.isTypingPaused = false;
 			this.sessionTyped = 0;
 			this.sessionPhrasesTyped = 0;
+			this.sessionPhraseChars = 0;
+			this.sessionKeystrokes = 0;
+			this.sessionBackspaces = 0;
+			this.sessionWrongCount = 0;
+			this.sessionWeakList = [];
 			this.sessionCompletedRecorded = false;
 			this.wpm = 0;
 			this.showEditor = false;
@@ -269,6 +483,7 @@ function WubiApp() {
 		saveProgress() {
 			this.progressMap[this.currentArticleId] = this.progress;
 			localStorage.setItem("wubi_progress_v1", JSON.stringify(this.progressMap));
+			this.touchLocalState();
 		},
 
 		isSpaceChar(ch) {
@@ -349,6 +564,76 @@ function WubiApp() {
 			this.hfWordSet = wordSet;
 			this.hfGroupMap = groupMap;
 			this.hfMaxLen = maxLen;
+		},
+
+		rebuildDirectEngineIndex() {
+			const codeMap = new Map();
+			const collisionMap = new Map();
+
+			const addEntry = (code, entry) => {
+				if (!code) return;
+				if (!codeMap.has(code)) codeMap.set(code, []);
+				const arr = codeMap.get(code);
+				if (!arr.some(e => e.text === entry.text)) {
+					arr.push(entry);
+				}
+			};
+
+			for (const [ch, rawList] of Object.entries(data.charCodes || {})) {
+				const list = rawList.filter(c => !c.startsWith("z"));
+				const codes = list.length ? list : rawList;
+				const rank = charRankMap.get(ch) || 99999;
+				codes.forEach((code, idx) => {
+					const isShortest = idx === 0;
+					addEntry(code, { text: ch, isPhrase: false, rank, isShortest });
+					if (!collisionMap.has(code)) collisionMap.set(code, []);
+					collisionMap.get(code).push({ text: ch, rank, isShortest });
+				});
+			}
+
+			for (const word of this.hfWordSet) {
+				const code = this.getPhraseCode(word);
+				if (code) {
+					addEntry(code, { text: word, isPhrase: true, rank: 150, isShortest: false });
+				}
+			}
+
+			for (const [, arr] of codeMap.entries()) {
+				arr.sort((a, b) => {
+					if (a.isShortest !== b.isShortest) return a.isShortest ? -1 : 1;
+					if (a.isPhrase !== b.isPhrase) return a.isPhrase ? -1 : 1;
+					return a.rank - b.rank;
+				});
+			}
+			for (const [, arr] of collisionMap.entries()) {
+				arr.sort((a, b) => (a.isShortest !== b.isShortest ? (a.isShortest ? -1 : 1) : a.rank - b.rank));
+			}
+
+			this.directCodeMap = codeMap;
+			this.charCollisionMap = collisionMap;
+		},
+
+		getDirectCandidates() {
+			const buf = (this.directBuffer || "").toLowerCase();
+			if (!buf) return [];
+			if (!buf.includes("z")) {
+				return (this.directCodeMap.get(buf) || []).slice(0, 9);
+			}
+			const pattern = new RegExp(`^${buf.replace(/z/g, "[a-y]")}$`);
+			const merged = [];
+			const seen = new Set();
+			for (const [code, entries] of this.directCodeMap.entries()) {
+				if (!pattern.test(code)) continue;
+				for (const item of entries) {
+					if (seen.has(item.text)) continue;
+					seen.add(item.text);
+					merged.push({ ...item, matchedCode: code });
+					if (merged.length >= 24) break;
+				}
+				if (merged.length >= 24) break;
+			}
+			merged.sort((a, b) => a.rank - b.rank);
+			return merged.slice(0, 9);
 		},
 
 		analyzeTargetPhrases() {
@@ -432,6 +717,24 @@ function WubiApp() {
 			return `第 ${this.progress - phrase.start + 1}/${phrase.end - phrase.start} 字`;
 		},
 
+		getActiveKeyGuide() {
+			if (this.isArticleFinished()) return { keys: [], stepIdx: -1, label: "" };
+			const phrase = this.showPhraseHint ? this.getActivePhrase() : null;
+			if (phrase && phrase.code && this.progress === phrase.start) {
+				const keys = Array.from(phrase.code);
+				const stepIdx = this.inputMode === "builtin" ? Math.min(this.directBuffer.length, keys.length - 1) : 0;
+				return { keys, stepIdx, label: `词组「${phrase.word}」四码：${phrase.code.toUpperCase()}` };
+			}
+			const ch = this.getCurrentChar();
+			if (!this.isCjk(ch)) return { keys: [], stepIdx: -1, label: "" };
+			const codes = this.getCharStandardCodes(ch);
+			const full = codes.length ? codes[codes.length - 1] : "";
+			if (!full) return { keys: [], stepIdx: -1, label: "" };
+			const keys = Array.from(full);
+			const stepIdx = this.inputMode === "builtin" ? Math.min(this.directBuffer.length, keys.length - 1) : 0;
+			return { keys, stepIdx, label: `单字「${ch}」编码：${codes.join(" / ").toUpperCase()}` };
+		},
+
 		getSegments(isDone) {
 			const p = this.progress;
 			const rangeStart = isDone ? 0 : p;
@@ -472,10 +775,13 @@ function WubiApp() {
 			const firstKey = list[0][0];
 			const keyObj = keyMap[firstKey];
 			const zoneTxt = keyObj ? `${keyObj.pos} ${firstKey.toUpperCase()}(${keyObj.keyName})` : firstKey.toUpperCase();
+			const full = list[list.length - 1];
+			const peers = (this.charCollisionMap.get(full) || []).filter(p => p.text !== ch).slice(0, 2).map(p => p.text);
+			const peerTxt = peers.length ? ` · 同码(${peers.join("")})` : "";
 			if (list.length === 1) {
-				return `编码 ${list[0]} · 首键 ${zoneTxt}`;
+				return `编码 ${list[0]} · 首键 ${zoneTxt}${peerTxt}`;
 			}
-			return `简码 ${list[0]} / 全码 ${list[list.length - 1]} · 首键 ${zoneTxt}`;
+			return `简码 ${list.slice(0, -1).join("/")} / 全码 ${full} · 首键 ${zoneTxt}${peerTxt}`;
 		},
 
 		getCurrentChar() {
@@ -508,8 +814,11 @@ function WubiApp() {
 		},
 
 		focusArticleInput() {
-			if (this.mode !== "article" || this.showEditor) return;
-			const el = document.getElementById("inputtext");
+			if (this.mode !== "article" || this.showEditor || this.showFusionPanel || this.showStatsPanel || this.isArticleFinished()) {
+				return;
+			}
+			const elId = this.inputMode === "builtin" ? "directinput" : "inputtext";
+			const el = document.getElementById(elId);
 			if (el) el.focus();
 		},
 
@@ -519,11 +828,16 @@ function WubiApp() {
 			const box = document.getElementById("inputbox");
 			if (!stage || !cursor || !box) return 0;
 
-			const stageRect = stage.getBoundingClientRect();
 			const cursorRect = cursor.getBoundingClientRect();
 			if (cursorRect.bottom > window.innerHeight - 140 || cursorRect.top < 60) {
 				cursor.scrollIntoView({ block: "center", behavior: "auto" });
 			}
+			if (this.inputDockMode === "top") {
+				box.style.left = "";
+				box.style.top = "";
+				return 1;
+			}
+
 			const updatedStageRect = stage.getBoundingClientRect();
 			const updatedCursorRect = cursor.getBoundingClientRect();
 			const rawLeft = updatedCursorRect.left - updatedStageRect.left;
@@ -553,45 +867,190 @@ function WubiApp() {
 			}, 40);
 		},
 
-		onTextChanged() {
-			if (this.progress >= this.target.length) {
-				this.inputtext = "";
-				return;
+		recordWeakTarget(pos, reason = "error") {
+			const ch = this.target[pos];
+			if (!this.isCjk(ch)) return;
+			const phrase = this.charPhraseMap[pos];
+			const token = phrase && phrase.word ? phrase.word : ch;
+			if (!this.sessionWeakList.includes(token)) {
+				this.sessionWeakList = [...this.sessionWeakList, token];
 			}
+			const prev = this.weakCharsMap[token] || { count: 0, lastAt: "" };
+			this.weakCharsMap[token] = {
+				count: (prev.count || 0) + (reason === "error" ? 2 : 1),
+				lastAt: new Date().toISOString(),
+			};
+			localStorage.setItem("wubi_weak_chars_v1", JSON.stringify(this.weakCharsMap));
+			this.touchLocalState();
+		},
+
+		applyTypedText(str) {
+			if (this.isArticleFinished()) return "";
+			const now = Date.now();
+			if (this.lastCharEnterMs > 0 && this.isCjk(this.getCurrentChar())) {
+				const waitMs = now - this.lastCharEnterMs;
+				if (waitMs >= HESITATE_MIN_MS && waitMs <= HESITATE_MAX_MS) {
+					this.recordWeakTarget(this.progress, "hesitate");
+				}
+			}
+
 			let unmatched = "";
 			let matchedNow = 0;
-			for (let i = 0; i < this.inputtext.length; i++) {
-				const ch = this.inputtext[i];
+			for (let i = 0; i < str.length; i++) {
+				const ch = str[i];
 				if (this.progress < this.target.length && this.target[this.progress] === ch) {
 					this.progress += 1;
 					matchedNow += 1;
 					this.advanceSkippable();
 				} else {
 					unmatched += ch;
+					this.sessionWrongCount += 1;
+					this.recordWeakTarget(this.progress, "error");
 				}
 			}
 
+			if (matchedNow > 0 || unmatched.length > 0) {
+				this.recordTypingActivity(now);
+			}
 			if (matchedNow > 0) {
-				const now = Date.now();
-				if (!this.sessionStartMs) {
-					this.sessionStartMs = now;
-				}
+				this.lastCharEnterMs = now;
 				this.sessionTyped += matchedNow;
 				if (matchedNow >= 2) {
 					this.sessionPhrasesTyped += 1;
+					this.sessionPhraseChars += matchedNow;
 				}
-				const elapsedMin = Math.max((now - this.sessionStartMs) / 60000, 0.05);
+				const elapsedMin = Math.max(this.activeAccumMs / 60000, 0.05);
 				if (this.sessionTyped >= 2) {
 					this.wpm = Math.round(this.sessionTyped / elapsedMin);
 				}
-				if (this.isArticleFinished() && !this.sessionEndMs) {
+				if (this.isArticleFinished()) {
 					this.sessionEndMs = now;
+					this.stopIdleTicker();
 				}
 			}
 
-			this.inputtext = unmatched;
 			this.saveProgress();
 			this.$nextTick(() => this.moveInputBox());
+			return unmatched;
+		},
+
+		onTextChanged() {
+			if (this.isArticleFinished()) {
+				this.inputtext = "";
+				return;
+			}
+			this.inputtext = this.applyTypedText(this.inputtext || "");
+		},
+
+		onImeKeydown(e) {
+			if (e.key === "Backspace") {
+				this.sessionBackspaces += 1;
+			}
+		},
+
+		commitDirectCandidate(idx) {
+			const cands = this.getDirectCandidates();
+			const picked = cands[idx];
+			if (!picked) {
+				this.directError = "无此候选";
+				this.sessionWrongCount += 1;
+				this.recordWeakTarget(this.progress, "error");
+				this.directBuffer = "";
+				return;
+			}
+			this.directError = "";
+			const unmatched = this.applyTypedText(picked.text);
+			if (unmatched) {
+				this.directError = `误输入「${unmatched}」，目标「${this.getCurrentChar()}」`;
+			}
+			this.directBuffer = "";
+		},
+
+		onBuiltinKeydown(e) {
+			if (this.mode !== "article" || this.inputMode !== "builtin" || this.isArticleFinished()) return;
+			if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+			if (e.key === "Tab") {
+				e.preventDefault();
+				this.togglePref("showCodeHint", "wubi_show_code");
+				if (this.showCodeHint) {
+					this.recordWeakTarget(this.progress, "hint");
+				}
+				return;
+			}
+			if (e.key === "Escape") {
+				e.preventDefault();
+				if (this.directBuffer) {
+					this.directBuffer = "";
+					this.directError = "";
+					this.sessionBackspaces += 1;
+				}
+				return;
+			}
+			if (e.key === "Backspace") {
+				e.preventDefault();
+				this.sessionBackspaces += 1;
+				this.directError = "";
+				if (this.directBuffer.length > 0) {
+					this.directBuffer = this.directBuffer.slice(0, -1);
+				}
+				return;
+			}
+			if (e.key === " ") {
+				e.preventDefault();
+				if (this.directBuffer) {
+					this.commitDirectCandidate(0);
+				}
+				return;
+			}
+			if (/^[1-9]$/.test(e.key)) {
+				e.preventDefault();
+				if (this.directBuffer) {
+					this.commitDirectCandidate(Number(e.key) - 1);
+				} else {
+					this.sessionKeystrokes += 1;
+					const rem = this.applyTypedText(e.key);
+					if (rem) this.directError = `误输入「${rem}」`;
+				}
+				return;
+			}
+
+			const lower = (e.key || "").toLowerCase();
+			if (/^[a-z]$/.test(lower) && e.key === lower) {
+				e.preventDefault();
+				this.directError = "";
+				this.sessionKeystrokes += 1;
+				this.recordTypingActivity(Date.now());
+				if (this.directBuffer.length >= 4) {
+					this.commitDirectCandidate(0);
+					if (this.isArticleFinished()) return;
+				}
+				this.directBuffer += lower;
+				if (this.directBuffer.length === 4 && this.autoCommitUnique4 && !this.directBuffer.includes("z")) {
+					const cands = this.getDirectCandidates();
+					if (cands.length === 1) {
+						this.commitDirectCandidate(0);
+					}
+				}
+				return;
+			}
+
+			// Punctuation, uppercase English, or digits when buffer is empty
+			if (e.key.length === 1) {
+				e.preventDefault();
+				this.sessionKeystrokes += 1;
+				if (this.directBuffer) {
+					this.commitDirectCandidate(0);
+					if (this.isArticleFinished()) return;
+				}
+				const targetCh = this.getCurrentChar();
+				let mapped = e.key;
+				if (e.key === `"` && (targetCh === "“" || targetCh === "”")) mapped = targetCh;
+				else if (e.key === `'` && (targetCh === "‘" || targetCh === "’")) mapped = targetCh;
+				else if (DIRECT_PUNCT_MAP[e.key] && targetCh !== e.key) mapped = DIRECT_PUNCT_MAP[e.key];
+				const rem = this.applyTypedText(mapped);
+				this.directError = rem ? `误输入「${rem}」，目标「${this.getCurrentChar()}」` : "";
+			}
 		},
 
 		onEnterKey() {
@@ -606,17 +1065,30 @@ function WubiApp() {
 				this.sessionCompletedRecorded = false;
 				this.sessionEndMs = 0;
 			}
+			this.directBuffer = "";
 			this.advanceSkippable();
 			this.$nextTick(() => this.moveInputBox());
 		},
 
 		resetProgress() {
+			this.stopIdleTicker();
 			this.progress = 0;
 			this.inputtext = "";
+			this.directBuffer = "";
+			this.directError = "";
 			this.sessionStartMs = 0;
 			this.sessionEndMs = 0;
+			this.activeAccumMs = 0;
+			this.lastActiveTickMs = 0;
+			this.lastCharEnterMs = 0;
+			this.isTypingPaused = false;
 			this.sessionTyped = 0;
 			this.sessionPhrasesTyped = 0;
+			this.sessionPhraseChars = 0;
+			this.sessionKeystrokes = 0;
+			this.sessionBackspaces = 0;
+			this.sessionWrongCount = 0;
+			this.sessionWeakList = [];
 			this.sessionCompletedRecorded = false;
 			this.wpm = 0;
 			this.advanceSkippable();
@@ -628,6 +1100,7 @@ function WubiApp() {
 
 		togglePhraseList() {
 			this.showPhraseList = !this.showPhraseList;
+			if (this.showPhraseList) this.showStatsPanel = false;
 			this.$nextTick(() => this.triggerMoveInputBox());
 		},
 
@@ -635,7 +1108,18 @@ function WubiApp() {
 			this.showFusionPanel = !this.showFusionPanel;
 			if (this.showFusionPanel) {
 				this.showEditor = false;
+				this.showStatsPanel = false;
 				this.fusionError = "";
+			}
+			this.$nextTick(() => this.triggerMoveInputBox());
+		},
+
+		toggleStatsPanel() {
+			this.showStatsPanel = !this.showStatsPanel;
+			if (this.showStatsPanel) {
+				this.showFusionPanel = false;
+				this.showEditor = false;
+				this.showPhraseList = false;
 			}
 			this.$nextTick(() => this.triggerMoveInputBox());
 		},
@@ -658,7 +1142,9 @@ function WubiApp() {
 			this.fusionError = "";
 			localStorage.setItem("wubi_custom_hf_words_v1", this.fusionCustomWords || "");
 			this.rebuildHfIndex();
+			this.rebuildDirectEngineIndex();
 			this.analyzeTargetPhrases();
+			this.touchLocalState();
 			this.$nextTick(() => this.moveInputBox());
 		},
 
@@ -672,6 +1158,7 @@ function WubiApp() {
 				this.sessionCompletedRecorded = false;
 				this.sessionEndMs = 0;
 			}
+			this.directBuffer = "";
 			this.saveProgress();
 			this.$nextTick(() => {
 				this.moveInputBox();
@@ -712,24 +1199,36 @@ function WubiApp() {
 			this.saveGeneratedFusionArticle(title, body);
 		},
 
+		generateWeakDrillFromSession(useGlobal = false) {
+			const pool = !useGlobal && this.sessionWeakList.length
+				? [...this.sessionWeakList]
+				: this.getTopWeakTokens(18).map(item => item.token);
+			if (!pool.length) return;
+			const paras = this.pickFusionParagraphs(pool, pool, 340);
+			const title = `生疏字词特训（${pool.slice(0, 4).join("·")}${pool.length > 4 ? "等" : ""}）`;
+			const body = `${title}\n\n${paras.join("\n\n")}`;
+			this.showStatsPanel = false;
+			this.saveGeneratedFusionArticle(title, body);
+		},
+
 		buildWeavingSentence(batch, idx) {
 			const [w1, w2, w3] = batch;
 			if (batch.length >= 3) {
 				const frames = [
-					`在日常练习与实际应用中，我们要先理解「${w1}」的含义，再结合「${w2}」和「${w3}」反复巩固词组连打节奏。`,
-					`当需要快速处理「${w1}」相关内容时，把「${w2}」与「${w3}」连成整词输入，能够有效减少敲击按键的次数。`,
+					`在日常练习与实际应用中，我们要先理解「${w1}」的拆字编码，再结合「${w2}」和「${w3}」反复巩固输入节奏。`,
+					`当需要快速处理「${w1}」相关内容时，把「${w2}」与「${w3}」直接看清打准，能够有效减少卡顿次数。`,
 					`今天重点围绕「${w1}」、「${w2}」和「${w3}」开展文章融合训练，做到眼中有词、手下出码、流畅自然。`,
 				];
 				return frames[idx % frames.length];
 			}
 			if (batch.length === 2) {
 				const frames = [
-					`只要把「${w1}」与「${w2}」的五笔词组编码记牢，遇到这类高频搭配就能直接四码上屏。`,
+					`只要把「${w1}」与「${w2}」的五笔编码记牢，遇到这类高频出现的内容就能直接顺利上屏。`,
 					`在实际写作与工作场景中，「${w1}」和「${w2}」出现频率很高，值得专门放在段落里多加巩固。`,
 				];
 				return frames[idx % frames.length];
 			}
-			return `针对重点高频词「${w1}」，建议结合上下文整词连打，强化手型记忆与输入连贯性。`;
+			return `针对重点字词「${w1}」，建议结合上下文反复敲击巩固，强化手型记忆与输入连贯性。`;
 		},
 
 		collectFusionTargets() {
@@ -783,13 +1282,11 @@ function WubiApp() {
 				}
 			}
 
-			// Ensure all custom words appear in the generated article using natural weaving sentences
 			const uncoveredCustom = customList.filter(w => !chosen.some(s => s.includes(w)));
 			for (let i = 0; i < uncoveredCustom.length; i += 3) {
 				chosen.push(this.buildWeavingSentence(uncoveredCustom.slice(i, i + 3), i));
 			}
 
-			// Fallback if neither sentences nor custom words produced enough text
 			if (chosen.length === 0 && allTargets.length > 0) {
 				const shuffled = [...allTargets].sort(() => Math.random() - 0.5).slice(0, 18);
 				for (let i = 0; i < shuffled.length; i += 3) {
@@ -818,6 +1315,7 @@ function WubiApp() {
 			localStorage.setItem("wubi_progress_v1", JSON.stringify(this.progressMap));
 			this.showFusionPanel = false;
 			this.fusionError = "";
+			this.touchLocalState(true);
 			this.loadArticle(newId);
 		},
 
@@ -871,6 +1369,7 @@ function WubiApp() {
 				return;
 			}
 			this.showFusionPanel = false;
+			this.showStatsPanel = false;
 			this.editorError = "";
 			const curr = this.getCurrentArticle();
 			this.editorIsNew = asNew;
@@ -922,6 +1421,7 @@ function WubiApp() {
 			localStorage.setItem("wubi_custom_articles_v1", JSON.stringify(this.customArticles));
 			localStorage.setItem("wubi_progress_v1", JSON.stringify(this.progressMap));
 			this.showEditor = false;
+			this.touchLocalState(true);
 			this.loadArticle(this.currentArticleId);
 		},
 
@@ -935,10 +1435,297 @@ function WubiApp() {
 			localStorage.setItem("wubi_progress_v1", JSON.stringify(this.progressMap));
 			localStorage.setItem("wubi_completed_v1", JSON.stringify(this.completedMap));
 			this.showEditor = false;
+			this.touchLocalState(true);
 			this.loadArticle(this.builtinArticles[0].id);
 		},
 
-		// --- Radical Practice Mode ---
+		// --- Stats, Weak Words, Backup & Cloud Sync ---
+		getTopWeakTokens(limit = 20) {
+			return Object.entries(this.weakCharsMap || {})
+				.map(([token, info]) => ({
+					token,
+					count: info?.count || 0,
+					code: token.length >= 2 ? this.getPhraseCode(token) : this.getCharStandardCodes(token).join("/"),
+				}))
+				.filter(x => x.count > 0)
+				.sort((a, b) => b.count - a.count)
+				.slice(0, limit);
+		},
+
+		clearWeakChars() {
+			this.weakCharsMap = {};
+			this.sessionWeakList = [];
+			localStorage.setItem("wubi_weak_chars_v1", "{}");
+			this.touchLocalState(true);
+		},
+
+		getRecentHistory(limit = 14) {
+			return [...(this.practiceHistory || [])].slice(0, limit).reverse();
+		},
+
+		getMaxHistoryWpm() {
+			const list = this.getRecentHistory(14);
+			return Math.max(40, ...list.map(x => x.wpm || 0));
+		},
+
+		getTotalCompletedCount() {
+			return Object.values(this.completedMap || {}).reduce((sum, v) => sum + (v?.count || 0), 0);
+		},
+
+		getBestOverallWpm() {
+			return Math.max(0, ...Object.values(this.completedMap || {}).map(v => v?.bestWpm || 0));
+		},
+
+		getStreakDays() {
+			const days = new Set();
+			for (const h of this.practiceHistory || []) {
+				if (!h.ts) continue;
+				const d = new Date(h.ts);
+				days.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
+			}
+			for (const rec of Object.values(this.completedMap || {})) {
+				if (rec?.lastAt) days.add(rec.lastAt.slice(0, 10));
+			}
+			if (!days.size) return 0;
+			let streak = 0;
+			const cursor = new Date();
+			for (let i = 0; i < 365; i++) {
+				const key = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}-${String(cursor.getDate()).padStart(2, "0")}`;
+				if (days.has(key)) {
+					streak += 1;
+				} else if (i === 0) {
+					// today not yet practiced; still check yesterday streak
+				} else {
+					break;
+				}
+				cursor.setDate(cursor.getDate() - 1);
+			}
+			return streak;
+		},
+
+		buildSyncPayload() {
+			return {
+				version: 1,
+				updatedAt: this.stateUpdatedAt || Date.now(),
+				customArticles: this.customArticles,
+				progressMap: this.progressMap,
+				completedMap: this.completedMap,
+				weakCharsMap: this.weakCharsMap,
+				practiceHistory: this.practiceHistory,
+				fusionCustomWords: this.fusionCustomWords,
+				radicalMistakes: this.radicalMistakes,
+				radicalItemStats: this.radicalItemStats,
+				prefs: {
+					darkMode: this.darkMode,
+					fontSize: this.fontSize,
+					inputMode: this.inputMode,
+					inputDockMode: this.inputDockMode,
+					showArticleKb: this.showArticleKb,
+				},
+			};
+		},
+
+		mergeSyncPayload(remote) {
+			if (!remote || typeof remote !== "object") return false;
+			const remoteNewer = Number(remote.updatedAt || 0) > Number(this.stateUpdatedAt || 0);
+
+			if (Array.isArray(remote.customArticles)) {
+				const byId = new Map();
+				for (const a of this.customArticles) byId.set(a.id, a);
+				for (const a of remote.customArticles) {
+					if (a && a.id && (!byId.has(a.id) || remoteNewer)) byId.set(a.id, a);
+				}
+				this.customArticles = Array.from(byId.values());
+				localStorage.setItem("wubi_custom_articles_v1", JSON.stringify(this.customArticles));
+			}
+
+			if (remote.progressMap && typeof remote.progressMap === "object") {
+				for (const [k, v] of Object.entries(remote.progressMap)) {
+					if (!(k in this.progressMap) || remoteNewer) {
+						this.progressMap[k] = Number(v) || 0;
+					}
+				}
+				localStorage.setItem("wubi_progress_v1", JSON.stringify(this.progressMap));
+			}
+
+			if (remote.completedMap && typeof remote.completedMap === "object") {
+				for (const [k, r] of Object.entries(remote.completedMap)) {
+					const l = this.completedMap[k];
+					if (!l) {
+						this.completedMap[k] = r;
+					} else {
+						this.completedMap[k] = {
+							count: Math.max(l.count || 0, r.count || 0),
+							bestWpm: Math.max(l.bestWpm || 0, r.bestWpm || 0),
+							lastWpm: (r.lastAt || "") > (l.lastAt || "") ? r.lastWpm : l.lastWpm,
+							lastDurationSec: (r.lastAt || "") > (l.lastAt || "") ? r.lastDurationSec : l.lastDurationSec,
+							lastAt: (r.lastAt || "") > (l.lastAt || "") ? r.lastAt : l.lastAt,
+						};
+					}
+				}
+				localStorage.setItem("wubi_completed_v1", JSON.stringify(this.completedMap));
+			}
+
+			if (remote.weakCharsMap && typeof remote.weakCharsMap === "object") {
+				for (const [k, r] of Object.entries(remote.weakCharsMap)) {
+					const l = this.weakCharsMap[k];
+					if (!l || (r?.count || 0) > (l?.count || 0)) {
+						this.weakCharsMap[k] = r;
+					}
+				}
+				localStorage.setItem("wubi_weak_chars_v1", JSON.stringify(this.weakCharsMap));
+			}
+
+			if (Array.isArray(remote.practiceHistory)) {
+				const seen = new Set();
+				const merged = [];
+				for (const h of [...this.practiceHistory, ...remote.practiceHistory]) {
+					if (!h || !h.ts) continue;
+					const key = `${h.ts}_${h.id}`;
+					if (seen.has(key)) continue;
+					seen.add(key);
+					merged.push(h);
+				}
+				merged.sort((a, b) => b.ts - a.ts);
+				this.practiceHistory = merged.slice(0, 200);
+				localStorage.setItem("wubi_history_v1", JSON.stringify(this.practiceHistory));
+			}
+
+			if (typeof remote.fusionCustomWords === "string" && remote.fusionCustomWords && (!this.fusionCustomWords || remoteNewer)) {
+				this.fusionCustomWords = remote.fusionCustomWords;
+				localStorage.setItem("wubi_custom_hf_words_v1", this.fusionCustomWords);
+				this.rebuildHfIndex();
+				this.rebuildDirectEngineIndex();
+				this.analyzeTargetPhrases();
+			}
+
+			if (Array.isArray(remote.radicalMistakes) && (!this.radicalMistakes.length || remoteNewer)) {
+				const seenUid = new Set(this.radicalMistakes.map(m => m.uid));
+				for (const m of remote.radicalMistakes) {
+					if (m && m.uid && !seenUid.has(m.uid)) {
+						this.radicalMistakes.push(m);
+						seenUid.add(m.uid);
+					}
+				}
+				localStorage.setItem("wubi_radical_mistakes_v1", JSON.stringify(this.radicalMistakes));
+			}
+
+			if (remote.radicalItemStats && typeof remote.radicalItemStats === "object") {
+				for (const [uid, r] of Object.entries(remote.radicalItemStats)) {
+					const l = this.radicalItemStats[uid];
+					if (!l || ((r.correct || 0) + (r.wrong || 0)) > ((l.correct || 0) + (l.wrong || 0))) {
+						this.radicalItemStats[uid] = r;
+					}
+				}
+				localStorage.setItem("wubi_radical_item_stats_v1", JSON.stringify(this.radicalItemStats));
+			}
+
+			this.stateUpdatedAt = Math.max(this.stateUpdatedAt || 0, Number(remote.updatedAt || 0));
+			localStorage.setItem("wubi_state_updated_at_v1", String(this.stateUpdatedAt));
+			return true;
+		},
+
+		touchLocalState(immediateSync = false) {
+			this.stateUpdatedAt = Date.now();
+			localStorage.setItem("wubi_state_updated_at_v1", String(this.stateUpdatedAt));
+			this.scheduleCloudSync(immediateSync ? 150 : 2000);
+		},
+
+		scheduleCloudSync(delayMs = 2000) {
+			if (this.syncTimerId) clearTimeout(this.syncTimerId);
+			this.syncTimerId = setTimeout(() => {
+				this.syncTimerId = null;
+				this.pushCloudState();
+			}, delayMs);
+		},
+
+		async pullCloudState() {
+			if (typeof fetch !== "function") return;
+			this.syncStatus = "syncing";
+			try {
+				const prof = encodeURIComponent((this.syncProfileId || "default").trim() || "default");
+				const resp = await fetch(`/api/state?profile=${prof}`, { cache: "no-store" });
+				if (!resp.ok) {
+					this.syncStatus = "offline";
+					this.syncMessage = "当前为本地离线存储模式";
+					return;
+				}
+				const json = await resp.json();
+				if (json && json.data) {
+					this.mergeSyncPayload(json.data);
+					this.progress = Math.min(Number(this.progressMap[this.currentArticleId]) || 0, this.target.length);
+				}
+				this.syncStatus = "synced";
+				this.syncMessage = `已云同步 (${new Date().toLocaleTimeString()})`;
+			} catch (_) {
+				this.syncStatus = "offline";
+				this.syncMessage = "当前为本地离线存储模式";
+			}
+		},
+
+		async pushCloudState() {
+			if (typeof fetch !== "function") return;
+			this.syncStatus = "syncing";
+			try {
+				const prof = encodeURIComponent((this.syncProfileId || "default").trim() || "default");
+				const resp = await fetch(`/api/state?profile=${prof}`, {
+					method: "PUT",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(this.buildSyncPayload()),
+				});
+				if (!resp.ok) {
+					this.syncStatus = "offline";
+					this.syncMessage = "当前为本地离线存储模式";
+					return;
+				}
+				this.syncStatus = "synced";
+				this.syncMessage = `已云同步 (${new Date().toLocaleTimeString()})`;
+			} catch (_) {
+				this.syncStatus = "offline";
+				this.syncMessage = "当前为本地离线存储模式";
+			}
+		},
+
+		changeSyncProfile() {
+			const clean = (this.syncProfileId || "default").trim().replace(/[^a-zA-Z0-9_-]/g, "") || "default";
+			this.syncProfileId = clean;
+			localStorage.setItem("wubi_sync_profile_v1", clean);
+			this.pullCloudState();
+		},
+
+		exportAllData() {
+			const blob = new Blob([JSON.stringify(this.buildSyncPayload(), null, 2)], { type: "application/json" });
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement("a");
+			a.href = url;
+			a.download = `86wubi-backup-${new Date().toISOString().slice(0, 10)}.json`;
+			document.body.appendChild(a);
+			a.click();
+			document.body.removeChild(a);
+			URL.revokeObjectURL(url);
+			this.importExportMsg = "已导出 JSON 备份文件。";
+		},
+
+		importAllData(event) {
+			const file = event?.target?.files?.[0];
+			if (!file) return;
+			const reader = new FileReader();
+			reader.onload = () => {
+				try {
+					const parsed = JSON.parse(String(reader.result || ""));
+					this.mergeSyncPayload(parsed);
+					this.touchLocalState(true);
+					this.loadArticle(this.currentArticleId);
+					this.importExportMsg = "导入成功，进度与历史成绩已合并！";
+				} catch (_) {
+					this.importExportMsg = "导入失败：JSON 格式无效。";
+				}
+				if (event.target) event.target.value = "";
+			};
+			reader.readAsText(file, "utf-8");
+		},
+
+		// --- Radical Practice Mode (with SRS persistence) ---
 		getKeyInfo(letter) {
 			return keyMap[letter] || null;
 		},
@@ -995,6 +1782,14 @@ function WubiApp() {
 			this.pickNextRadical(true);
 		},
 
+		getPromptWeight(p) {
+			const stat = this.radicalItemStats[p.uid];
+			if (!stat) return 1.4; // slightly favor unseen items
+			const wrong = stat.wrong || 0;
+			const correct = stat.correct || 0;
+			return Math.max(0.35, 1 + wrong * 2.5 - Math.min(0.65, correct * 0.12));
+		},
+
 		pickNextRadical(clearStatus = false) {
 			if (this.radicalPool.length === 0) {
 				if (this.radicalScope === "mistakes") {
@@ -1011,7 +1806,17 @@ function WubiApp() {
 			if (candidates.length > 1 && this.currentPrompt) {
 				candidates = candidates.filter(p => p.uid !== this.currentPrompt.uid);
 			}
-			const pick = candidates[Math.floor(Math.random() * candidates.length)];
+			const weights = candidates.map(p => this.getPromptWeight(p));
+			const totalW = weights.reduce((a, b) => a + b, 0);
+			let roll = Math.random() * totalW;
+			let pick = candidates[candidates.length - 1];
+			for (let i = 0; i < candidates.length; i++) {
+				roll -= weights[i];
+				if (roll <= 0) {
+					pick = candidates[i];
+					break;
+				}
+			}
 			this.currentPrompt = pick;
 			if (clearStatus) {
 				this.radicalState = "";
@@ -1056,12 +1861,18 @@ function WubiApp() {
 
 			const p = this.currentPrompt;
 			this.radicalStats.total += 1;
+			const itemStat = this.radicalItemStats[p.uid] || { correct: 0, wrong: 0 };
+
 			if (letter === p.key) {
 				this.radicalStats.correct += 1;
 				this.radicalStats.streak += 1;
 				if (this.radicalStats.streak > this.radicalStats.bestStreak) {
 					this.radicalStats.bestStreak = this.radicalStats.streak;
 				}
+				itemStat.correct = (itemStat.correct || 0) + 1;
+				this.radicalItemStats[p.uid] = itemStat;
+				localStorage.setItem("wubi_radical_item_stats_v1", JSON.stringify(this.radicalItemStats));
+
 				this.radicalState = "ok";
 				this.highlightKey = p.key;
 				this.wrongKey = "";
@@ -1069,8 +1880,10 @@ function WubiApp() {
 
 				if (this.radicalScope === "mistakes") {
 					this.radicalMistakes = this.radicalMistakes.filter(m => m.uid !== p.uid);
+					localStorage.setItem("wubi_radical_mistakes_v1", JSON.stringify(this.radicalMistakes));
 					this.radicalPool = [...this.radicalMistakes];
 				}
+				this.touchLocalState();
 
 				this.nextPromptTimer = setTimeout(() => {
 					this.nextPromptTimer = null;
@@ -1078,6 +1891,10 @@ function WubiApp() {
 				}, 380);
 			} else {
 				this.radicalStats.streak = 0;
+				itemStat.wrong = (itemStat.wrong || 0) + 1;
+				this.radicalItemStats[p.uid] = itemStat;
+				localStorage.setItem("wubi_radical_item_stats_v1", JSON.stringify(this.radicalItemStats));
+
 				this.radicalState = "err";
 				this.wrongKey = letter;
 				this.highlightKey = p.key;
@@ -1085,7 +1902,9 @@ function WubiApp() {
 
 				if (!this.radicalMistakes.some(m => m.uid === p.uid)) {
 					this.radicalMistakes.push(p);
+					localStorage.setItem("wubi_radical_mistakes_v1", JSON.stringify(this.radicalMistakes));
 				}
+				this.touchLocalState();
 			}
 		},
 
@@ -1097,6 +1916,10 @@ function WubiApp() {
 		resetRadicalStats() {
 			this.radicalStats = { correct: 0, total: 0, streak: 0, bestStreak: 0 };
 			this.radicalMistakes = [];
+			this.radicalItemStats = {};
+			localStorage.setItem("wubi_radical_mistakes_v1", "[]");
+			localStorage.setItem("wubi_radical_item_stats_v1", "{}");
+			this.touchLocalState(true);
 			this.rebuildRadicalPool();
 		}
 	};

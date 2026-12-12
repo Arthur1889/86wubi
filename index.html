@@ -9,11 +9,18 @@
 	<script src="script.js"></script>
 	<script src="alpinejs-3.12.2.js" defer></script>
 </head>
-<body>
+<body :class="{ 'focus-mode': focusMode }">
 <div class="app-shell" x-data="WubiApp()" x-init="init()" @keydown.window="onRadicalKeydown($event)" x-cloak>
 
+	<!-- 专注模式浮动退出条 -->
+	<div class="focus-exit-bar" x-show="focusMode">
+		<span>进度 <strong x-text="`${getProgressPercent()}%`"></strong> · 速度 <strong x-text="wpm > 0 ? `${wpm} 字/分` : '--'"></strong></span>
+		<span x-show="isTypingPaused" class="pause-pill">⏸ 已暂停</span>
+		<button type="button" class="btn-compact" @click="toggleFocusMode()">退出专注 (Esc)</button>
+	</div>
+
 	<!-- 顶部导航栏 -->
-	<div class="topbar">
+	<div class="topbar" x-show="!focusMode">
 		<div class="brand">
 			<span class="brand-badge">86五笔</span>
 			<span>拆字与字根离线练习器</span>
@@ -28,12 +35,100 @@
 			</button>
 		</div>
 
-		<button type="button" @click="toggleDark()" x-text="darkMode ? '☀️ 浅色模式' : '🌙 夜间模式'"></button>
+		<div class="topbar-actions">
+			<button type="button" @click="toggleStatsPanel()" x-text="syncStatus === 'synced' ? '☁️ 统计 · 已同步' : '📊 统计与同步'"></button>
+			<button type="button" x-show="mode === 'article'" @click="toggleFocusMode()">🎯 专注</button>
+			<button type="button" @click="toggleDark()" x-text="darkMode ? '☀️ 浅色' : '🌙 夜间'"></button>
+		</div>
+	</div>
+
+	<!-- ==================== 统计、生疏词本与云同步面板 ==================== -->
+	<div class="panel stats-panel" x-show="!focusMode && showStatsPanel">
+		<div class="fusion-head">
+			<strong>练习统计、生疏字词本与多端云同步</strong>
+			<button type="button" class="btn-compact" @click="toggleStatsPanel()">收起</button>
+		</div>
+
+		<div class="summary-grid">
+			<div class="summary-tile">
+				<span class="tile-label">累计完成篇次</span>
+				<strong class="tile-val" x-text="`${getTotalCompletedCount()} 次`"></strong>
+			</div>
+			<div class="summary-tile">
+				<span class="tile-label">连续打卡天数</span>
+				<strong class="tile-val" x-text="`${getStreakDays()} 天`"></strong>
+			</div>
+			<div class="summary-tile">
+				<span class="tile-label">历史最高速度</span>
+				<strong class="tile-val" x-text="getBestOverallWpm() > 0 ? `${getBestOverallWpm()} 字/分` : '--'"></strong>
+			</div>
+			<div class="summary-tile">
+				<span class="tile-label">待巩固生疏字词</span>
+				<strong class="tile-val" x-text="`${Object.keys(weakCharsMap || {}).length} 个`"></strong>
+			</div>
+		</div>
+
+		<div class="history-chart-box" x-show="getRecentHistory(14).length > 0">
+			<div class="sub-head">最近练习速度走势（字/分）</div>
+			<div class="history-bars">
+				<template x-for="item in getRecentHistory(14)" :key="item.ts">
+					<div class="h-bar-col" :title="`${item.title} · ${item.wpm} 字/分 · ${formatDuration(item.durationSec)}`">
+						<span class="h-bar-num" x-text="item.wpm"></span>
+						<div class="h-bar-track">
+							<div class="h-bar-fill" :style="`height: ${Math.max(10, Math.round((item.wpm / getMaxHistoryWpm()) * 100))}%`"></div>
+						</div>
+						<span class="h-bar-title" x-text="item.title.slice(0, 3)"></span>
+					</div>
+				</template>
+			</div>
+		</div>
+
+		<div class="weak-box">
+			<div class="sub-head">
+				<span>高频卡壳 / 错打生疏字词（自动收集）</span>
+				<div style="display: flex; gap: 6px;">
+					<button type="button" class="btn-compact btn-primary" x-show="getTopWeakTokens(1).length > 0" @click="generateWeakDrillFromSession(true)">生成生疏字词特训篇</button>
+					<button type="button" class="btn-compact" x-show="getTopWeakTokens(1).length > 0" @click="clearWeakChars()">清空生疏记录</button>
+				</div>
+			</div>
+			<div class="phrase-chip-grid" x-show="getTopWeakTokens(24).length > 0">
+				<template x-for="w in getTopWeakTokens(24)" :key="w.token">
+					<span class="phrase-chip" style="cursor: default;">
+						<span class="chip-word" x-text="w.token"></span>
+						<span class="chip-code" x-text="w.code || '--'"></span>
+						<span class="chip-cnt" x-text="`×${w.count}`"></span>
+					</span>
+				</template>
+			</div>
+			<div class="phrase-empty" x-show="getTopWeakTokens(1).length === 0">
+				暂无生疏字词记录；练习过程中错打、停顿或按 Tab 看提示时会自动收集。
+			</div>
+		</div>
+
+		<div class="sync-box">
+			<div class="sub-head">
+				<span>多端云同步（homeserver）与本地备份</span>
+				<span class="sync-note" x-text="syncMessage || (syncStatus === 'synced' ? '已同步' : '本地离线模式')"></span>
+			</div>
+			<div class="fusion-row">
+				<label>
+					同步档案 ID：
+					<input type="text" x-model="syncProfileId" @change="changeSyncProfile()" style="width: 140px;" placeholder="default">
+				</label>
+				<button type="button" class="btn-compact btn-accent-soft" @click="pullCloudState().then(() => pushCloudState())">立即云同步</button>
+				<button type="button" class="btn-compact" @click="exportAllData()">导出 JSON 备份</button>
+				<label class="btn btn-compact" style="margin: 0;">
+					导入恢复 JSON
+					<input type="file" accept="application/json" @change="importAllData($event)" style="display: none;">
+				</label>
+			</div>
+			<div class="sync-note" x-show="importExportMsg" x-text="importExportMsg" style="margin-top: 6px;"></div>
+		</div>
 	</div>
 
 	<!-- ==================== 模式一：文章拆字练习 ==================== -->
 	<div x-show="mode === 'article'">
-		<div class="panel">
+		<div class="panel" x-show="!focusMode">
 			<div class="toolbar">
 				<label>
 					练习篇目：
@@ -44,16 +139,34 @@
 					</select>
 				</label>
 
+				<label>
+					输入方式：
+					<select :value="inputMode" @change="setInputMode($event.target.value)">
+						<option value="ime">系统输入法</option>
+						<option value="builtin">内置86五笔直打</option>
+					</select>
+				</label>
+
+				<label>
+					输入框：
+					<select :value="inputDockMode" @change="setInputDockMode($event.target.value)">
+						<option value="follow">跟随光标</option>
+						<option value="top">固定顶栏</option>
+					</select>
+				</label>
+
 				<button type="button" class="btn-primary" @click="openEditor(true)">+ 新建自定义文章</button>
 				<button type="button" class="btn-accent-soft" @click="toggleFusionPanel()">✦ 高频词融合生成</button>
 				<button type="button" @click="openEditor(false)" x-text="isCustomCurrent() ? '编辑此文章' : '另存并编辑文本'"></button>
 				<button type="button" @click="resetProgress()">重置当前进度</button>
 
-				<label><input type="checkbox" :checked="showDecompImg" @change="togglePref('showDecompImg', 'wubi_show_img')"> 显示拆字图</label>
+				<label><input type="checkbox" :checked="showDecompImg" @change="togglePref('showDecompImg', 'wubi_show_img')"> 拆字图</label>
 				<label><input type="checkbox" :checked="showCodeHint" @change="togglePref('showCodeHint', 'wubi_show_code')"> 编码提示 (Tab)</label>
 				<label><input type="checkbox" :checked="highlightPhrases" @change="togglePref('highlightPhrases', 'wubi_highlight_phrases')"> 高亮高频词</label>
-				<label><input type="checkbox" :checked="showPhraseHint" @change="togglePref('showPhraseHint', 'wubi_show_phrase_hint')"> 词组连打提示</label>
-				<label><input type="checkbox" :checked="skipPunct" @change="togglePref('skipPunct', 'wubi_skip_punct')"> 自动跳过标点</label>
+				<label><input type="checkbox" :checked="showPhraseHint" @change="togglePref('showPhraseHint', 'wubi_show_phrase_hint')"> 词组提示</label>
+				<label><input type="checkbox" :checked="showArticleKb" @change="togglePref('showArticleKb', 'wubi_show_article_kb')"> 底部键位引导</label>
+				<label><input type="checkbox" :checked="skipPunct" @change="togglePref('skipPunct', 'wubi_skip_punct')"> 跳过标点</label>
+				<label x-show="inputMode === 'builtin'"><input type="checkbox" :checked="autoCommitUnique4" @change="togglePref('autoCommitUnique4', 'wubi_auto_commit4')"> 四码唯一自动上屏</label>
 
 				<label>
 					字号：
@@ -71,13 +184,16 @@
 				<div class="progress-track">
 					<div class="progress-fill" :style="`width: ${getProgressPercent()}%`"></div>
 				</div>
-				<span>速度：<strong x-text="wpm > 0 ? `${wpm} 字/分` : '--'"></strong></span>
-				<span>整词连打：<strong x-text="`${sessionPhrasesTyped} 词`"></strong></span>
-				<button type="button" class="btn-compact" @click="togglePhraseList()" x-text="`高频词覆盖 ${articlePhraseStats.coveragePct}%（${articlePhraseStats.uniquePhrases.length} 词）`"></button>
+				<span>速度：<strong x-text="wpm > 0 ? `${wpm} 字/分` : '--'"></strong> <span class="pause-pill" x-show="isTypingPaused">⏸ 已暂停</span></span>
+				<span>整词：<strong x-text="`${sessionPhrasesTyped} 词`"></strong></span>
+				<span x-show="inputMode === 'builtin' || sessionKeystrokes > 0">击键：<strong x-text="getSessionKeyRate()"></strong></span>
+				<span x-show="inputMode === 'builtin' || sessionKeystrokes > 0">码长：<strong x-text="getSessionCharLen()"></strong></span>
+				<span>回改：<strong x-text="sessionBackspaces"></strong></span>
+				<button type="button" class="btn-compact" @click="togglePhraseList()" x-text="`高频词 ${articlePhraseStats.coveragePct}%（${articlePhraseStats.uniquePhrases.length}词）`"></button>
 				<button type="button" class="btn-compact" @click="goToNextArticle()" x-show="getAllArticles().length > 1" :title="getNextArticle() ? `切换到：${getNextArticle().title}` : ''">下一篇 →</button>
 				<label>
-					定位字号：
-					<input type="number" min="0" :max="target.length" x-model.number="progress" @change="jumpProgress()" style="width: 72px;">
+					定位：
+					<input type="number" min="0" :max="target.length" x-model.number="progress" @change="jumpProgress()" style="width: 68px;">
 				</label>
 			</div>
 
@@ -173,21 +289,51 @@
 			</div>
 		</div>
 
-		<!-- 正文与跟字浮动输入框 -->
-		<div id="article-stage" class="panel article-stage" @click="focusArticleInput()">
-			<div id="inputbox" x-show="!isArticleFinished()" @click.stop>
+		<!-- 正文与跟字输入区 -->
+		<div id="article-stage" class="panel article-stage" :class="{ 'docked-mode': inputDockMode === 'top' }" @click="focusArticleInput()">
+			<div id="inputbox" :class="{ 'docked-top': inputDockMode === 'top' }" x-show="!isArticleFinished()" @click.stop>
+				<!-- 系统输入法输入框 -->
 				<input
+					x-show="inputMode === 'ime'"
 					id="inputtext"
 					type="text"
 					x-model="inputtext"
 					@compositionstart="isComposing = true"
 					@compositionend="isComposing = false; $nextTick(() => onTextChanged())"
 					@input="if (!isComposing) onTextChanged()"
+					@keydown="onImeKeydown($event)"
 					@keyup.enter="onEnterKey()"
-					@keydown.tab.prevent="togglePref('showCodeHint', 'wubi_show_code')"
+					@keydown.tab.prevent="togglePref('showCodeHint', 'wubi_show_code'); if (showCodeHint) recordWeakTarget(progress, 'hint')"
 					placeholder="切至五笔86开始输入"
 					autocomplete="off"
 				>
+
+				<!-- 内置86五笔直打输入框 -->
+				<div x-show="inputMode === 'builtin'" class="direct-box">
+					<div class="direct-input-row">
+						<input
+							id="directinput"
+							type="text"
+							readonly
+							:value="directBuffer.toUpperCase()"
+							@keydown="onBuiltinKeydown($event)"
+							placeholder="保持英文直接敲 a-z（z 通配）"
+							autocomplete="off"
+						>
+						<span class="direct-badge">直打</span>
+					</div>
+					<div class="direct-cands" x-show="directBuffer.length > 0">
+						<template x-for="(cand, idx) in getDirectCandidates()" :key="`${cand.text}_${idx}`">
+							<button type="button" class="cand-btn" :class="{ first: idx === 0 }" @click="commitDirectCandidate(idx)">
+								<span class="cand-idx" x-text="`${idx + 1}.`"></span>
+								<span x-text="cand.text"></span>
+							</button>
+						</template>
+						<span class="cand-empty" x-show="getDirectCandidates().length === 0">无匹配编码（Backspace 回改）</span>
+					</div>
+					<div class="inline-error" style="margin-top: 4px; font-size: 11.5px;" x-show="directError" x-text="directError"></div>
+				</div>
+
 				<div class="phrase-hint-card" x-show="showPhraseHint && getActivePhrase()">
 					<span class="phrase-pill">词组连打</span>
 					<strong class="phrase-word" x-text="getActivePhrase()?.word || ''"></strong>
@@ -226,16 +372,50 @@
 				</div>
 				<div class="complete-metrics">
 					<span>篇幅：<strong x-text="`${target.length} 字`"></strong></span>
-					<span>本次用时：<strong x-text="formatDuration(getSessionDurationSec())"></strong></span>
-					<span>打字速度：<strong x-text="wpm > 0 ? `${wpm} 字/分` : '--'"></strong></span>
+					<span>净用时：<strong x-text="formatDuration(getSessionDurationSec())"></strong></span>
+					<span>速度：<strong x-text="wpm > 0 ? `${wpm} 字/分` : '--'"></strong></span>
 					<span>整词连打：<strong x-text="`${sessionPhrasesTyped} 词`"></strong></span>
+					<span x-show="sessionKeystrokes > 0">击键：<strong x-text="getSessionKeyRate()"></strong></span>
+					<span x-show="sessionKeystrokes > 0">平均码长：<strong x-text="getSessionCharLen()"></strong></span>
+					<span>回改：<strong x-text="`${sessionBackspaces} 次`"></strong></span>
+					<span>本轮生疏字词：<strong x-text="`${sessionWeakList.length} 个`"></strong></span>
 				</div>
 				<div class="complete-actions">
 					<button type="button" class="btn-primary" @click="markArticleCompleted()" x-text="sessionCompletedRecorded ? `✓ 已完成打卡（累计 ${getCompletionRecord()?.count || 1} 次）` : '✓ 完成打卡并记录成绩'"></button>
 					<button type="button" class="btn-accent-soft" @click="goToNextArticle()" x-show="getAllArticles().length > 1" x-text="`下一篇：${getNextArticle()?.title || ''} →`"></button>
 					<button type="button" @click="resetProgress()">再来一遍</button>
 					<button type="button" @click="generateReinforceFromArticle()" x-show="articlePhraseStats.uniquePhrases.length > 0">用本篇高频词生成强化篇</button>
+					<button type="button" class="btn-accent-soft" @click="generateWeakDrillFromSession(false)" x-show="sessionWeakList.length > 0">针对本轮生疏字词生成特训</button>
 				</div>
+			</div>
+		</div>
+
+		<!-- 可选：文章底部实时键位指法引导 -->
+		<div class="panel mini-kb-panel" x-show="showArticleKb && !isArticleFinished() && getActiveKeyGuide().keys.length > 0">
+			<div class="mini-kb-head">
+				<strong x-text="getActiveKeyGuide().label"></strong>
+				<span>青框表示按序按键位置（支持词组 4 码连打提示）</span>
+			</div>
+			<div class="wubi-kb mini-kb">
+				<template x-for="(row, rIdx) in qwertyRows" :key="rIdx">
+					<div class="kb-row" :class="`row-${rIdx + 1}`">
+						<template x-for="letter in row" :key="letter">
+							<div
+								class="kb-key mini-key"
+								:class="[
+									getKeyInfo(letter) ? `zone-${getKeyInfo(letter).zone}` : 'kb-disabled',
+									getActiveKeyGuide().keys.includes(letter) ? 'kb-target' : ''
+								]"
+							>
+								<div class="kb-head">
+									<span class="kb-letter" x-text="letter.toUpperCase()"></span>
+									<span class="kb-l1" x-text="getActiveKeyGuide().keys.includes(letter) ? getActiveKeyGuide().keys.map((k, i) => k === letter ? (i + 1) : '').filter(Boolean).join('/') : ''"></span>
+								</div>
+								<div class="kb-rads" x-text="getKeyInfo(letter) ? getKeyInfo(letter).keyName : '反查'"></div>
+							</div>
+						</template>
+					</div>
+				</template>
 			</div>
 		</div>
 	</div>
@@ -247,7 +427,7 @@
 				<label>
 					练习范围：
 					<select :value="radicalScope" @change="changeRadicalScope($event.target.value)">
-						<option value="all">全部 25 键字根</option>
+						<option value="all">全部 25 键字根（错题加权）</option>
 						<option value="zone1">一区 · 横（G F D S A）</option>
 						<option value="zone2">二区 · 竖（H J K L M）</option>
 						<option value="zone3">三区 · 撇（T R E W Q）</option>
@@ -266,7 +446,7 @@
 
 			<div class="notice-banner" :class="{ warn: imeBlockedWarn }" style="margin-top: 12px; margin-bottom: 0;">
 				<template x-if="!imeBlockedWarn">
-					<span>💡 请保持在<b>系统英文输入状态</b>（在 Fcitx5 下按一次 <b>左 Shift</b> 即可），直接敲击键盘对应字母 <code>A–Y</code> 作答；按 <b>空格 / 回车</b> 查看答案。</span>
+					<span>💡 请保持在<b>系统英文输入状态</b>（在 Fcitx5 下按一次 <b>左 Shift</b> 即可），直接敲击键盘对应字母 <code>A–Y</code> 作答；按 <b>空格 / 回车</b> 查看答案；错题自动保存并提高复现权重。</span>
 				</template>
 				<template x-if="imeBlockedWarn">
 					<span>⚠️ 检测到中文输入法正在拦截按键！请按一下键盘 <b>左 Shift</b>（或 <b>Ctrl + Space</b>）切到英文输入状态后再敲键练习。</span>
@@ -334,7 +514,7 @@
 		</div>
 	</div>
 
-	<footer style="text-align: center; font-size: 0.78rem; color: var(--text-muted); margin-top: 8px;">
+	<footer x-show="!focusMode" style="text-align: center; font-size: 0.78rem; color: var(--text-muted); margin-top: 8px;">
 		GPL-3.0 开源发布 · 基于 <a href="https://github.com/wongsingfo/86wubi" target="_blank" rel="noopener">wongsingfo/86wubi</a>（MIT）修改 · 频次字表源自 <a href="https://github.com/KyleBing/typepad" target="_blank" rel="noopener">KyleBing/typepad</a>（GPL-3.0） · 单字码表源自 <a href="https://github.com/rime/rime-wubi" target="_blank" rel="noopener">rime/rime-wubi</a>（LGPL-3.0） · <a href="THIRD_PARTY_LICENSES.md" target="_blank">许可详情</a>
 	</footer>
 

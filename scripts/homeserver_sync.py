@@ -115,16 +115,22 @@ def mirror_to_www(logger: logging.Logger) -> bool:
         logger.error("Failed mirroring to www: %s", res.stderr.strip())
         return False
 
-    repo_nginx = REPO_DIR / "deploy" / "nginx.conf"
-    live_nginx = BASE_DIR / "nginx.conf"
-    if repo_nginx.is_file():
-        repo_bytes = repo_nginx.read_bytes()
-        live_bytes = live_nginx.read_bytes() if live_nginx.is_file() else b""
-        if repo_bytes != live_bytes:
-            live_nginx.write_bytes(repo_bytes)
-            run_cmd(["chmod", "644", str(live_nginx)], timeout=5)
-            reload_res = run_cmd(["docker", "exec", "86wubi", "nginx", "-s", "reload"], timeout=15)
-            logger.info("Updated nginx.conf and reloaded 86wubi (rc=%d).", reload_res.returncode)
+    compose_changed = False
+    for rel_name in ("nginx.conf", "sync_api.py", "docker-compose.yml"):
+        src = REPO_DIR / "deploy" / rel_name
+        dst = BASE_DIR / rel_name
+        if src.is_file():
+            src_bytes = src.read_bytes()
+            dst_bytes = dst.read_bytes() if dst.is_file() else b""
+            if src_bytes != dst_bytes:
+                dst.write_bytes(src_bytes)
+                run_cmd(["chmod", "644", str(dst)], timeout=5)
+                compose_changed = True
+
+    if compose_changed:
+        (BASE_DIR / "data").mkdir(parents=True, exist_ok=True)
+        up_res = run_cmd(["docker", "compose", "up", "-d", "--force-recreate"], cwd=BASE_DIR, timeout=60)
+        logger.info("Updated deploy configs and recreated 86wubi containers (rc=%d).", up_res.returncode)
 
     logger.info("Updated live www root (%d items, HEAD=%s).", len(items), get_head_sha()[:7])
     return True

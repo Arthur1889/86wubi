@@ -1,10 +1,30 @@
 name: 86wubi
 
 services:
+  api:
+    image: python:3.12-alpine
+    container_name: 86wubi-api
+    restart: unless-stopped
+    user: "1000:1000"
+    command: ["python3", "/app/sync_api.py"]
+    volumes:
+      - ./sync_api.py:/app/sync_api.py:ro
+      - ./data:/data
+    environment:
+      - TZ=Asia/Shanghai
+      - WUBI_SYNC_DB=/data/state.db
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=3)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
   wubi:
     image: nginx:alpine
     container_name: 86wubi
     restart: unless-stopped
+    depends_on:
+      - api
     ports:
       - "18767:80"
     volumes:
