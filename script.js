@@ -35,6 +35,34 @@ function WubiApp() {
 		["z", "x", "c", "v", "b", "n", "m"]
 	];
 
+	const RADICAL_ALIASES = {
+		g: ["王", "一", "五", "戋", "青", "青字头", "斜玉旁", "王字旁", "玉字旁"],
+		f: ["土", "士", "二", "干", "十", "寸", "雨", "雨字头", "提土旁"],
+		d: ["大", "犬", "三", "古", "石", "厂", "石字旁", "厂字头", "羊头"],
+		s: ["木", "丁", "西", "木字旁", "西字头"],
+		a: ["工", "戈", "艹", "草字头", "廿", "匚", "右框", "七", "弋"],
+		h: ["目", "上", "止", "卜", "丨", "竖", "单竖", "虍", "虎字头", "目字旁"],
+		j: ["日", "早", "曰", "刂", "立刀", "立刀旁", "虫", "日字旁", "虫字旁"],
+		k: ["口", "川", "口字旁"],
+		l: ["田", "甲", "囗", "大口框", "方框", "四", "罒", "车", "力", "皿", "车字旁", "皿字底"],
+		m: ["山", "由", "贝", "冂", "同字框", "下框", "几", "山字旁", "贝字旁"],
+		t: ["禾", "竹", "⺮", "竹字头", "丿", "撇", "单撇", "彳", "双人旁", "攵", "反文旁", "夂", "条头", "折文", "禾木旁"],
+		r: ["白", "手", "扌", "提手", "提手旁", "斤", "牛", "牛字旁"],
+		e: ["月", "彡", "三撇", "乃", "用", "舟", "且", "豕", "衣底", "月字旁", "舟字旁"],
+		w: ["人", "亻", "单人旁", "八", "癶", "登字头"],
+		q: ["金", "钅", "金字旁", "勹", "⺈", "鱼头", "犭", "反犬旁", "儿", "夕", "氏", "饣", "食字旁"],
+		y: ["言", "讠", "言字旁", "文", "方", "广", "广字旁", "亠", "京字头", "高头", "丶", "点", "捺"],
+		u: ["立", "辛", "冫", "两点水", "六", "门", "门字框", "疒", "病字旁", "丬", "将字旁", "丷", "倒八"],
+		i: ["水", "氵", "三点水", "⺍", "兴字头", "学字头", "小", "⺌", "小字头"],
+		o: ["火", "火字旁", "灬", "四点", "四点底", "米", "米字旁", "业"],
+		p: ["之", "辶", "走之", "走之底", "走之旁", "宀", "宝盖", "宝盖头", "冖", "秃宝盖", "廴", "建字底", "礻", "示字旁", "衤", "衣字旁"],
+		n: ["已", "己", "巳", "乙", "乚", "竖弯钩", "尸", "尸字头", "心", "心字底", "忄", "竖心", "竖心旁", "羽", "乛", "横折钩"],
+		b: ["子", "子字旁", "了", "耳", "耳字旁", "也", "凵", "下框", "卩", "单耳旁", "阝", "双耳旁"],
+		v: ["女", "女字旁", "刀", "九", "臼", "彐", "山朝西", "巛", "三拐", "艮"],
+		c: ["又", "巴", "马", "马字旁", "厶", "私字底"],
+		x: ["纟", "糸", "绞丝", "绞丝旁", "幺", "母", "弓", "弓字旁", "匕"]
+	};
+
 	const IDLE_PAUSE_MS = 5000;
 	const HESITATE_MIN_MS = 2800;
 	const HESITATE_MAX_MS = 15000;
@@ -167,6 +195,12 @@ function WubiApp() {
 		imeBlockedWarn: false,
 		radicalStats: { correct: 0, total: 0, streak: 0, bestStreak: 0 },
 		nextPromptTimer: null,
+
+		// Radical & character lookup state
+		lookupQuery: "",
+		selectedLookupKey: "g",
+		lookupToast: "",
+		lookupToastTimer: null,
 
 		qwertyRows: QWERTY_ROWS,
 
@@ -1921,6 +1955,177 @@ function WubiApp() {
 			localStorage.setItem("wubi_radical_item_stats_v1", "{}");
 			this.touchLocalState(true);
 			this.rebuildRadicalPool();
+		},
+
+		// --- Radical & Character Lookup Mode ---
+		openLookupFor(query = "") {
+			if (typeof query === "string" && query.trim()) {
+				this.lookupQuery = query.trim();
+			}
+			this.focusMode = false;
+			this.setMode("lookup");
+			this.$nextTick(() => {
+				if (this.$refs.lookupInput) this.$refs.lookupInput.focus();
+			});
+		},
+
+		selectLookupKey(letter) {
+			if (!keyMap[letter]) return;
+			this.selectedLookupKey = letter;
+		},
+
+		getLookupKeySamples(letter, limit = 12) {
+			if (!letter) return [];
+			const out = [];
+			const seen = new Set();
+			for (const [ch, rank] of charRankMap.entries()) {
+				const codes = this.getCharStandardCodes(ch);
+				if (!codes.length) continue;
+				const full = codes[codes.length - 1];
+				if (full[0] === letter && !seen.has(ch)) {
+					seen.add(ch);
+					out.push({ ch, code: codes[0], full, rank });
+				}
+				if (out.length >= limit * 3) break;
+			}
+			out.sort((a, b) => a.code.length - b.code.length || a.rank - b.rank);
+			return out.slice(0, limit);
+		},
+
+		getLookupResults() {
+			const q = (this.lookupQuery || "").trim();
+			if (!q) {
+				return { hasQuery: false, matchedKeys: [], matchedChars: [], matchedPhrase: null, matchedByCode: [] };
+			}
+			const lower = q.toLowerCase();
+			const keys = data.keys || [];
+
+			// 1. Radical / key / zone / mnemonic match
+			const matchedKeys = keys.filter(k => {
+				if (k.key === lower || k.pos === q) return true;
+				if (k.keyName === q || k.level1 === q) return true;
+				if (k.zoneName.includes(q) || k.mnemonic.includes(q)) return true;
+				if ((k.radicals || []).some(r => r.glyph.includes(q) || r.label.includes(q))) return true;
+				const aliases = RADICAL_ALIASES[k.key] || [];
+				return aliases.some(a => a === q || (q.length >= 2 && a.includes(q)) || (a.length >= 2 && q.includes(a)));
+			});
+
+			// 2. CJK character decomposition lookup
+			const uniqueChars = [];
+			const seenCh = new Set();
+			for (const ch of Array.from(q)) {
+				if (this.isCjk(ch) && !seenCh.has(ch)) {
+					seenCh.add(ch);
+					uniqueChars.push(ch);
+					if (uniqueChars.length >= 16) break;
+				}
+			}
+
+			const matchedChars = uniqueChars.map(ch => {
+				const codes = this.getCharStandardCodes(ch);
+				const full = codes.length ? codes[codes.length - 1] : "";
+				const steps = Array.from(full).map((letter, idx) => {
+					const ko = keyMap[letter];
+					return {
+						idx: idx + 1,
+						key: letter,
+						pos: ko?.pos || "",
+						keyName: ko?.keyName || "",
+						zoneName: ko?.zoneName || "",
+						mnemonic: ko?.mnemonic || "",
+					};
+				});
+				const peers = full
+					? (this.charCollisionMap.get(full) || []).filter(p => p.text !== ch).slice(0, 5).map(p => p.text)
+					: [];
+				return {
+					ch,
+					codes,
+					full,
+					hasGif: this.hasCachedGif(ch),
+					steps,
+					peers,
+				};
+			});
+
+			// 3. Phrase encoding lookup if query contains 2+ consecutive CJK chars
+			let matchedPhrase = null;
+			const cjkArr = Array.from(q).filter(c => this.isCjk(c));
+			if (cjkArr.length >= 2) {
+				const word = cjkArr.join("");
+				const pCode = this.getPhraseCode(word);
+				if (pCode) {
+					const ruleDesc = cjkArr.length === 2
+						? "二字词：第 1 字前两码 + 第 2 字前两码"
+						: (cjkArr.length === 3
+							? "三字词：第 1 字首码 + 第 2 字首码 + 第 3 字前两码"
+							: "四字及以上：前 3 字首码 + 末字首码");
+					matchedPhrase = { word, code: pCode, ruleDesc };
+				}
+			}
+
+			// 4. Reverse lookup by Wubi code (a-z, supports z wildcard)
+			let matchedByCode = [];
+			if (/^[a-z]{1,4}$/.test(lower)) {
+				if (lower.includes("z")) {
+					const pattern = new RegExp(`^${lower.replace(/z/g, "[a-y]")}$`);
+					for (const [code, entries] of this.directCodeMap.entries()) {
+						if (!pattern.test(code)) continue;
+						for (const item of entries) {
+							if (!matchedByCode.some(m => m.text === item.text && m.code === code)) {
+								matchedByCode.push({ text: item.text, code, isPhrase: item.isPhrase, rank: item.rank });
+							}
+						}
+						if (matchedByCode.length >= 48) break;
+					}
+				} else {
+					for (const item of this.directCodeMap.get(lower) || []) {
+						matchedByCode.push({ text: item.text, code: lower, isPhrase: item.isPhrase, rank: item.rank });
+					}
+					if (matchedByCode.length < 24) {
+						for (const [code, entries] of this.directCodeMap.entries()) {
+							if (code === lower || !code.startsWith(lower)) continue;
+							for (const item of entries) {
+								if (!matchedByCode.some(m => m.text === item.text && m.code === code)) {
+									matchedByCode.push({ text: item.text, code, isPhrase: item.isPhrase, rank: item.rank + code.length * 10 });
+								}
+							}
+							if (matchedByCode.length >= 48) break;
+						}
+					}
+				}
+				matchedByCode.sort((a, b) => a.code.length - b.code.length || a.rank - b.rank);
+				matchedByCode = matchedByCode.slice(0, 32);
+			}
+
+			return { hasQuery: true, matchedKeys, matchedChars, matchedPhrase, matchedByCode };
+		},
+
+		practiceZoneFromLookup(zoneNum) {
+			this.changeRadicalScope(`zone${zoneNum}`);
+			this.setMode("radical");
+		},
+
+		addLookupTokenToFocus(token) {
+			if (!token) return;
+			const prev = this.weakCharsMap[token] || { count: 0, lastAt: "" };
+			this.weakCharsMap[token] = {
+				count: (prev.count || 0) + 1,
+				lastAt: new Date().toISOString(),
+			};
+			localStorage.setItem("wubi_weak_chars_v1", JSON.stringify(this.weakCharsMap));
+			if (token.length >= 2 && !this.parseCustomWordList(this.fusionCustomWords).includes(token)) {
+				this.fusionCustomWords = `${this.fusionCustomWords} ${token}`.trim();
+				this.onCustomHfWordsChange();
+			} else {
+				this.touchLocalState(true);
+			}
+			this.lookupToast = `已将「${token}」加入生疏/重点强化清单`;
+			if (this.lookupToastTimer) clearTimeout(this.lookupToastTimer);
+			this.lookupToastTimer = setTimeout(() => {
+				this.lookupToast = "";
+				this.lookupToastTimer = null;
+			}, 2500);
 		}
 	};
 }

@@ -33,6 +33,9 @@
 			<button type="button" class="tab-btn" :class="{ active: mode === 'radical' }" @click="setMode('radical')">
 				字根与简码练习
 			</button>
+			<button type="button" class="tab-btn" :class="{ active: mode === 'lookup' }" @click="openLookupFor(lookupQuery)">
+				字根与拆字查询
+			</button>
 		</div>
 
 		<div class="topbar-actions">
@@ -353,6 +356,7 @@
 					</template>
 					<div class="code-badge" x-show="showCodeHint">
 						<span x-text="formatCharCodeHint(getCurrentChar())"></span>
+						<button type="button" class="btn-inline-link" @click="openLookupFor(getCurrentChar())">拆解详情</button>
 					</div>
 				</div>
 				<div class="code-badge" x-show="progress < target.length && isStopWord(getCurrentChar()) && showCodeHint">
@@ -510,6 +514,202 @@
 				<span>四区·捺 (YUIOP)</span>
 				<span>五区·折 (NBVCX)</span>
 				<span>点击键位也可作答</span>
+			</div>
+		</div>
+	</div>
+
+	<!-- ==================== 模式三：字根与拆字查询 ==================== -->
+	<div x-show="mode === 'lookup'">
+		<div class="panel">
+			<div class="lookup-search-bar">
+				<input
+					type="text"
+					x-ref="lookupInput"
+					x-model="lookupQuery"
+					placeholder="输入偏旁名称（如 三点水、草字头、走之）、汉字/词语（如 想、五笔）、键位字母/区位（如 I、43）或五笔编码（如 trnt）"
+					autocomplete="off"
+				>
+				<button type="button" x-show="lookupQuery" @click="lookupQuery = ''">清空</button>
+			</div>
+
+			<div class="lookup-quick-tags">
+				<span class="fusion-label">常用速查：</span>
+				<template x-for="tag in ['氵', '三点水', '艹', '草字头', '辶', '走之底', '亻', '扌', '讠', '纟', '想', '赢', '凸', '五笔', 'trnt', '43']" :key="tag">
+					<button type="button" class="btn-compact" @click="lookupQuery = tag" x-text="tag"></button>
+				</template>
+			</div>
+
+			<div class="lookup-toast" x-show="lookupToast" x-text="lookupToast"></div>
+		</div>
+
+		<!-- 搜索结果区域 -->
+		<template x-if="lookupQuery.trim()">
+			<div>
+				<!-- 词组编码结果 -->
+				<div class="panel lookup-phrase-banner" x-show="getLookupResults().matchedPhrase">
+					<div>
+						<span class="phrase-pill">词组五笔</span>
+						<strong style="font-size: 1.15rem; margin: 0 6px;" x-text="getLookupResults().matchedPhrase?.word || ''"></strong>
+						<code class="phrase-code" style="font-size: 1.1rem;" x-text="(getLookupResults().matchedPhrase?.code || '').toUpperCase()"></code>
+						<span class="lookup-muted" style="margin-left: 8px;" x-text="getLookupResults().matchedPhrase?.ruleDesc || ''"></span>
+					</div>
+					<button type="button" class="btn-compact btn-accent-soft" @click="addLookupTokenToFocus(getLookupResults().matchedPhrase?.word)">+ 加入重点强化</button>
+				</div>
+
+				<!-- 匹配的字根键位 -->
+				<div class="panel" x-show="getLookupResults().matchedKeys.length > 0">
+					<div class="sub-head">
+						<span>匹配的字根与键位（<span x-text="getLookupResults().matchedKeys.length"></span>）</span>
+					</div>
+					<div class="lookup-key-grid">
+						<template x-for="k in getLookupResults().matchedKeys" :key="k.key">
+							<div class="lookup-key-card" :class="`zone-${k.zone}`">
+								<div class="lookup-key-top">
+									<div class="lookup-key-badge">
+										<strong x-text="k.key.toUpperCase()"></strong>
+										<span x-text="`${k.pos} · ${k.zoneName}`"></span>
+									</div>
+									<div>
+										<span>键名：<strong x-text="k.keyName"></strong></span>
+										<span style="margin-left: 8px;">一级简码：<strong x-text="k.level1"></strong></span>
+									</div>
+									<button type="button" class="btn-compact" @click="practiceZoneFromLookup(k.zone)">练本区字根 →</button>
+								</div>
+								<div class="lookup-mnemonic">口诀：<strong x-text="k.mnemonic"></strong></div>
+								<div class="lookup-rad-list">
+									<template x-for="r in k.radicals" :key="r.glyph">
+										<span class="lookup-rad-pill">
+											<strong x-text="r.glyph"></strong>
+											<span x-text="r.label"></span>
+										</span>
+									</template>
+								</div>
+							</div>
+						</template>
+					</div>
+				</div>
+
+				<!-- 汉字拆字图与逐码字根解析 -->
+				<div class="panel" x-show="getLookupResults().matchedChars.length > 0">
+					<div class="sub-head">
+						<span>汉字拆字与逐码字根解析（<span x-text="getLookupResults().matchedChars.length"></span> 字）</span>
+					</div>
+					<div class="lookup-char-grid">
+						<template x-for="item in getLookupResults().matchedChars" :key="item.ch">
+							<div class="lookup-char-card">
+								<div class="lookup-char-left">
+									<div class="decomp-img-wrap" style="min-width: 72px; min-height: 72px;">
+										<template x-if="item.hasGif">
+											<img :src="`cache/${encodeURIComponent(item.ch)}.gif`" :alt="item.ch" style="height: 64px;">
+										</template>
+										<template x-if="!item.hasGif">
+											<span class="decomp-fallback" style="font-size: 36px;" x-text="item.ch"></span>
+										</template>
+									</div>
+									<strong style="font-size: 1.25rem;" x-text="item.ch"></strong>
+									<span class="lookup-muted" x-show="!item.hasGif">无拆字图 · 已列编码</span>
+								</div>
+								<div class="lookup-char-right">
+									<div class="lookup-char-codes">
+										<span>五笔编码：<code class="phrase-code" x-text="item.codes.length ? item.codes.join(' / ').toUpperCase() : '字典未收录'"></code></span>
+										<button type="button" class="btn-compact" @click="addLookupTokenToFocus(item.ch)">+ 加入生疏字</button>
+									</div>
+									<div class="lookup-muted" x-show="item.peers.length > 0" x-text="`同码重码字：${item.peers.join('、')}`"></div>
+									<div class="lookup-steps" x-show="item.steps.length > 0">
+										<template x-for="st in item.steps" :key="`${item.ch}_${st.idx}`">
+											<div class="lookup-step-row" @click="selectLookupKey(st.key)">
+												<span class="step-idx" x-text="`第${st.idx}码`"></span>
+												<code class="step-key" x-text="st.key.toUpperCase()"></code>
+												<span x-text="`${st.pos} ${st.keyName}键`"></span>
+												<span class="lookup-muted" x-text="st.mnemonic"></span>
+											</div>
+										</template>
+									</div>
+								</div>
+							</div>
+						</template>
+					</div>
+				</div>
+
+				<!-- 编码反查结果 -->
+				<div class="panel" x-show="getLookupResults().matchedByCode.length > 0">
+					<div class="sub-head">
+						<span>按编码「<span x-text="lookupQuery.trim().toUpperCase()"></span>」反查结果（点击单字可展开拆字）</span>
+					</div>
+					<div class="phrase-chip-grid">
+						<template x-for="m in getLookupResults().matchedByCode" :key="`${m.text}_${m.code}`">
+							<button type="button" class="phrase-chip" @click="lookupQuery = m.text">
+								<span class="chip-word" x-text="m.text"></span>
+								<span class="chip-code" x-text="m.code.toUpperCase()"></span>
+							</button>
+						</template>
+					</div>
+				</div>
+
+				<!-- 无匹配提示 -->
+				<div class="panel phrase-empty" x-show="getLookupResults().matchedKeys.length === 0 && getLookupResults().matchedChars.length === 0 && getLookupResults().matchedByCode.length === 0">
+					未找到与「<strong x-text="lookupQuery.trim()"></strong>」匹配的字根、汉字或编码，可点击下方 25 键总图浏览各键位字根。
+				</div>
+			</div>
+		</template>
+
+		<!-- 25 键字根速查总图 + 选中键位详情 -->
+		<div class="panel">
+			<div class="sub-head">
+				<span>25 键字根速查总图（点击任意键位查看全部字根与常见例字）</span>
+			</div>
+
+			<div class="wubi-kb">
+				<template x-for="(row, rIdx) in qwertyRows" :key="rIdx">
+					<div class="kb-row" :class="`row-${rIdx + 1}`">
+						<template x-for="letter in row" :key="letter">
+							<div
+								class="kb-key"
+								:class="[
+									getKeyInfo(letter) ? `zone-${getKeyInfo(letter).zone}` : 'kb-disabled',
+									selectedLookupKey === letter ? 'kb-target' : ''
+								]"
+								@click="if (getKeyInfo(letter)) selectLookupKey(letter)"
+							>
+								<div class="kb-head">
+									<span class="kb-letter" x-text="letter.toUpperCase()"></span>
+									<span class="kb-l1" x-text="getKeyInfo(letter) ? `${getKeyInfo(letter).keyName}·${getKeyInfo(letter).level1}` : '反查'"></span>
+								</div>
+								<div class="kb-rads" x-text="getKeyInfo(letter) ? getKeyInfo(letter).radicals.map(r => r.glyph).join(' ') : '拼音反查 (z)'"></div>
+								<div class="kb-pos" x-text="getKeyInfo(letter) ? getKeyInfo(letter).pos : ''"></div>
+							</div>
+						</template>
+					</div>
+				</template>
+			</div>
+
+			<div class="lookup-selected-detail" x-show="getKeyInfo(selectedLookupKey)">
+				<div class="lookup-key-top">
+					<div>
+						<strong style="font-size: 1.05rem;" x-text="`${selectedLookupKey.toUpperCase()} 键（${getKeyInfo(selectedLookupKey)?.pos} ${getKeyInfo(selectedLookupKey)?.zoneName} · 键名「${getKeyInfo(selectedLookupKey)?.keyName}」 · 一级简码「${getKeyInfo(selectedLookupKey)?.level1}」）`"></strong>
+						<div class="lookup-mnemonic" style="margin-top: 4px;">口诀：<strong x-text="getKeyInfo(selectedLookupKey)?.mnemonic"></strong></div>
+					</div>
+					<button type="button" class="btn-compact btn-primary" @click="practiceZoneFromLookup(getKeyInfo(selectedLookupKey)?.zone)">练该区字根 →</button>
+				</div>
+				<div class="lookup-rad-list" style="margin-top: 8px;">
+					<template x-for="r in (getKeyInfo(selectedLookupKey)?.radicals || [])" :key="r.glyph">
+						<span class="lookup-rad-pill">
+							<strong x-text="r.glyph"></strong>
+							<span x-text="r.label"></span>
+						</span>
+					</template>
+				</div>
+				<div class="lookup-samples" style="margin-top: 10px;">
+					<span class="lookup-muted">首码为 <strong x-text="selectedLookupKey.toUpperCase()"></strong> 的常见例字（点击查看拆字）：</span>
+					<div class="phrase-chip-grid" style="margin-top: 6px;">
+						<template x-for="s in getLookupKeySamples(selectedLookupKey)" :key="s.ch">
+							<button type="button" class="phrase-chip" @click="lookupQuery = s.ch">
+								<span class="chip-word" x-text="s.ch"></span>
+								<span class="chip-code" x-text="s.code.toUpperCase()"></span>
+							</button>
+						</template>
+					</div>
+				</div>
 			</div>
 		</div>
 	</div>
