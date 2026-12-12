@@ -153,8 +153,8 @@
 				<label>
 					输入框：
 					<select :value="inputDockMode" @change="setInputDockMode($event.target.value)">
-						<option value="follow">跟随光标</option>
-						<option value="top">固定顶栏</option>
+						<option value="top">固定正文上方（不遮挡）</option>
+						<option value="follow">跟随光标浮窗</option>
 					</select>
 				</label>
 
@@ -295,72 +295,77 @@
 		<!-- 正文与跟字输入区 -->
 		<div id="article-stage" class="panel article-stage" :class="{ 'docked-mode': inputDockMode === 'top' }" @click="focusArticleInput()">
 			<div id="inputbox" :class="{ 'docked-top': inputDockMode === 'top' }" x-show="!isArticleFinished()" @click.stop>
-				<!-- 系统输入法输入框 -->
-				<input
-					x-show="inputMode === 'ime'"
-					id="inputtext"
-					type="text"
-					x-model="inputtext"
-					@compositionstart="isComposing = true"
-					@compositionend="isComposing = false; $nextTick(() => onTextChanged())"
-					@input="if (!isComposing) onTextChanged()"
-					@keydown="onImeKeydown($event)"
-					@keyup.enter="onEnterKey()"
-					@keydown.tab.prevent="togglePref('showCodeHint', 'wubi_show_code'); if (showCodeHint) recordWeakTarget(progress, 'hint')"
-					placeholder="切至五笔86开始输入"
-					autocomplete="off"
-				>
+				<div class="inputbox-main">
+					<!-- 系统输入法输入框 -->
+					<input
+						x-show="inputMode === 'ime'"
+						id="inputtext"
+						type="text"
+						x-model="inputtext"
+						@compositionstart="isComposing = true"
+						@compositionend="isComposing = false; $nextTick(() => onTextChanged())"
+						@input="if (!isComposing) onTextChanged()"
+						@keydown="onImeKeydown($event)"
+						@keyup.enter="onEnterKey()"
+						@keydown.tab.prevent="togglePref('showCodeHint', 'wubi_show_code'); if (showCodeHint) recordWeakTarget(progress, 'hint')"
+						placeholder="切至五笔86开始输入"
+						autocomplete="off"
+					>
 
-				<!-- 内置86五笔直打输入框 -->
-				<div x-show="inputMode === 'builtin'" class="direct-box">
-					<div class="direct-input-row">
-						<input
-							id="directinput"
-							type="text"
-							readonly
-							:value="directBuffer.toUpperCase()"
-							@keydown="onBuiltinKeydown($event)"
-							placeholder="保持英文直接敲 a-z（z 通配）"
-							autocomplete="off"
-						>
-						<span class="direct-badge">直打</span>
-					</div>
-					<div class="direct-cands" x-show="directBuffer.length > 0">
-						<template x-for="(cand, idx) in getDirectCandidates()" :key="`${cand.text}_${idx}`">
-							<button type="button" class="cand-btn" :class="{ first: idx === 0 }" @click="commitDirectCandidate(idx)">
-								<span class="cand-idx" x-text="`${idx + 1}.`"></span>
-								<span x-text="cand.text"></span>
-							</button>
-						</template>
-						<span class="cand-empty" x-show="getDirectCandidates().length === 0">无匹配编码（Backspace 回改）</span>
-					</div>
-					<div class="inline-error" style="margin-top: 4px; font-size: 11.5px;" x-show="directError" x-text="directError"></div>
-				</div>
-
-				<div class="phrase-hint-card" x-show="showPhraseHint && getActivePhrase()">
-					<span class="phrase-pill">词组连打</span>
-					<strong class="phrase-word" x-text="getActivePhrase()?.word || ''"></strong>
-					<code class="phrase-code" x-text="(getActivePhrase()?.code || '').toUpperCase()"></code>
-					<span class="phrase-step" x-text="getActivePhraseProgressText(getActivePhrase())"></span>
-				</div>
-				<div class="decomp-preview" x-show="progress < target.length && !isStopWord(getCurrentChar())">
-					<template x-if="showDecompImg">
-						<div class="decomp-img-wrap">
-							<template x-if="hasCachedGif(getCurrentChar())">
-								<img :src="`cache/${encodeURIComponent(getCurrentChar())}.gif`" :alt="getCurrentChar()">
-							</template>
-							<template x-if="!hasCachedGif(getCurrentChar())">
-								<span class="decomp-fallback" x-text="getCurrentChar()"></span>
-							</template>
+					<!-- 内置86五笔直打输入框 -->
+					<div x-show="inputMode === 'builtin'" class="direct-box">
+						<div class="direct-input-row">
+							<input
+								id="directinput"
+								type="text"
+								readonly
+								:value="directBuffer.toUpperCase()"
+								@keydown="onBuiltinKeydown($event)"
+								placeholder="保持英文直接敲 a-z（z 通配）"
+								autocomplete="off"
+							>
+							<span class="direct-badge">直打</span>
 						</div>
-					</template>
-					<div class="code-badge" x-show="showCodeHint">
-						<span x-text="formatCharCodeHint(getCurrentChar())"></span>
-						<button type="button" class="btn-inline-link" @click="openLookupFor(getCurrentChar())">拆解详情</button>
+						<div class="direct-cands" x-show="directBuffer.length > 0">
+							<template x-for="(cand, idx) in getDirectCandidates()" :key="`${cand.text}_${idx}`">
+								<button type="button" class="cand-btn" :class="{ first: idx === 0 }" @click="commitDirectCandidate(idx)">
+									<span class="cand-idx" x-text="`${idx + 1}.`"></span>
+									<span x-text="cand.text"></span>
+								</button>
+							</template>
+							<span class="cand-empty" x-show="getDirectCandidates().length === 0">无匹配编码（Backspace 回改）</span>
+						</div>
+						<div class="inline-error" style="margin-top: 4px; font-size: 11.5px;" x-show="directError" x-text="directError"></div>
+					</div>
+
+					<div class="phrase-hint-card" x-show="showPhraseHint && getActivePhrase()">
+						<span class="phrase-pill">词组连打</span>
+						<strong class="phrase-word" x-text="getActivePhrase()?.word || ''"></strong>
+						<code class="phrase-code" x-text="(getActivePhrase()?.code || '').toUpperCase()"></code>
+						<span class="phrase-step" x-text="getActivePhraseProgressText(getActivePhrase())"></span>
 					</div>
 				</div>
-				<div class="code-badge" x-show="progress < target.length && isStopWord(getCurrentChar()) && showCodeHint">
-					<span x-text="`当前字符：${getCurrentChar()}`"></span>
+
+				<div class="inputbox-side" x-show="progress < target.length">
+					<div class="decomp-preview" x-show="!isStopWord(getCurrentChar())">
+						<template x-if="showDecompImg">
+							<div class="decomp-img-wrap">
+								<template x-if="hasCachedGif(getCurrentChar())">
+									<img :src="`cache/${encodeURIComponent(getCurrentChar())}.gif`" :alt="getCurrentChar()">
+								</template>
+								<template x-if="!hasCachedGif(getCurrentChar())">
+									<span class="decomp-fallback" x-text="getCurrentChar()"></span>
+								</template>
+							</div>
+						</template>
+						<div class="code-badge" x-show="showCodeHint">
+							<span x-text="formatCharCodeHint(getCurrentChar())"></span>
+							<button type="button" class="btn-inline-link" @click="openLookupFor(getCurrentChar())">拆解详情</button>
+						</div>
+					</div>
+					<div class="code-badge" x-show="isStopWord(getCurrentChar()) && showCodeHint">
+						<span x-text="`当前字符：${getCurrentChar()}`"></span>
+					</div>
 				</div>
 			</div>
 
@@ -597,17 +602,19 @@
 					<div class="lookup-char-grid">
 						<template x-for="item in getLookupResults().matchedChars" :key="item.ch">
 							<div class="lookup-char-card">
-								<div class="lookup-char-left">
-									<div class="decomp-img-wrap" style="min-width: 72px; min-height: 72px;">
+								<div class="lookup-char-top">
+									<div class="lookup-char-badge">
+										<strong x-text="item.ch"></strong>
+										<span class="lookup-muted" x-show="!item.hasGif">无拆字图</span>
+									</div>
+									<div class="decomp-img-wrap lookup-gif-wrap">
 										<template x-if="item.hasGif">
-											<img :src="`cache/${encodeURIComponent(item.ch)}.gif`" :alt="item.ch" style="height: 64px;">
+											<img :src="`cache/${encodeURIComponent(item.ch)}.gif`" :alt="item.ch">
 										</template>
 										<template x-if="!item.hasGif">
-											<span class="decomp-fallback" style="font-size: 36px;" x-text="item.ch"></span>
+											<span class="decomp-fallback" x-text="item.ch"></span>
 										</template>
 									</div>
-									<strong style="font-size: 1.25rem;" x-text="item.ch"></strong>
-									<span class="lookup-muted" x-show="!item.hasGif">无拆字图 · 已列编码</span>
 								</div>
 								<div class="lookup-char-right">
 									<div class="lookup-char-codes">

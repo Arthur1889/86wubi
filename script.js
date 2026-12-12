@@ -102,7 +102,7 @@ function WubiApp() {
 		// Input engine & layout prefs
 		inputMode: localStorage.getItem("wubi_input_mode") || "ime", // 'ime' | 'builtin'
 		autoCommitUnique4: localStorage.getItem("wubi_auto_commit4") !== "0",
-		inputDockMode: localStorage.getItem("wubi_input_dock") || "follow", // 'follow' | 'top'
+		inputDockMode: localStorage.getItem("wubi_input_dock") || "top", // 'top' | 'follow'
 		showArticleKb: localStorage.getItem("wubi_show_article_kb") === "1",
 		directBuffer: "",
 		directError: "",
@@ -863,7 +863,8 @@ function WubiApp() {
 			if (!stage || !cursor || !box) return 0;
 
 			const cursorRect = cursor.getBoundingClientRect();
-			if (cursorRect.bottom > window.innerHeight - 140 || cursorRect.top < 60) {
+			const topClearance = this.inputDockMode === "top" ? Math.max(150, box.offsetHeight + 28) : 60;
+			if (cursorRect.bottom > window.innerHeight - 120 || cursorRect.top < topClearance) {
 				cursor.scrollIntoView({ block: "center", behavior: "auto" });
 			}
 			if (this.inputDockMode === "top") {

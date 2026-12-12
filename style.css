@@ -540,17 +540,7 @@ body.focus-mode {
 /* Docked top inputbox variant (non-overlapping) */
 .article-stage.docked-mode {
 	padding-top: 14px;
-	padding-bottom: 28px;
-}
-
-#inputbox.docked-top {
-	position: static;
-	margin: 0 auto 16px;
-	max-width: 720px;
-	width: 100%;
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
+	padding-bottom: 36px;
 }
 
 .direct-box {
@@ -797,7 +787,7 @@ body.focus-mode {
 .lookup-key-grid,
 .lookup-char-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
 	gap: 12px;
 }
 
@@ -864,19 +854,42 @@ body.focus-mode {
 
 .lookup-char-card {
 	display: flex;
-	gap: 14px;
+	flex-direction: column;
+	gap: 10px;
 	border: 1px solid var(--border);
 	border-radius: 10px;
 	padding: 12px;
 	background: var(--card-muted);
+	min-width: 0;
 }
 
-.lookup-char-left {
+.lookup-char-top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+}
+
+.lookup-char-badge {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: 4px;
-	min-width: 82px;
+	min-width: 44px;
+}
+
+.lookup-char-badge strong {
+	font-size: 1.55rem;
+	line-height: 1.1;
+}
+
+.lookup-gif-wrap {
+	flex: 1 1 180px;
+	min-width: 0;
+	min-height: 58px;
+}
+
+.lookup-gif-wrap img {
+	max-height: 54px;
 }
 
 .lookup-char-right {
@@ -939,6 +952,8 @@ body.focus-mode {
 	height: 1.15em;
 	vertical-align: text-bottom;
 	background: var(--accent);
+	scroll-margin-top: 165px;
+	scroll-margin-bottom: 120px;
 	animation: blinker 1s ease-in-out infinite;
 }
 
@@ -949,13 +964,69 @@ body.focus-mode {
 #inputbox {
 	position: absolute;
 	z-index: 20;
-	min-width: 170px;
-	max-width: 280px;
-	padding: 6px 8px;
+	min-width: 200px;
+	max-width: 320px;
+	padding: 8px 10px;
 	background: var(--card-bg);
 	border: 1.5px solid var(--accent);
-	border-radius: 8px;
+	border-radius: 10px;
 	box-shadow: var(--shadow);
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+#inputbox.docked-top {
+	position: sticky;
+	top: 10px;
+	z-index: 20;
+	margin: 0 auto 18px;
+	min-width: 0;
+	max-width: 760px;
+	width: 100%;
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px 16px;
+	padding: 10px 14px;
+}
+
+.inputbox-main {
+	flex: 1 1 230px;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.inputbox-side {
+	flex: 0 1 auto;
+	max-width: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+}
+
+#inputbox.docked-top .inputbox-side {
+	flex-direction: row;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+#inputbox.docked-top .decomp-preview {
+	margin-top: 0;
+	flex-direction: row;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+#inputbox.docked-top .code-badge {
+	text-align: left;
+	max-width: 260px;
 }
 
 #inputtext {
@@ -966,11 +1037,12 @@ body.focus-mode {
 }
 
 .decomp-preview {
-	margin-top: 6px;
+	margin-top: 2px;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	gap: 4px;
+	max-width: 100%;
 }
 
 .decomp-img-wrap {
@@ -981,11 +1053,17 @@ body.focus-mode {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	min-height: 58px;
+	min-height: 54px;
+	max-width: 100%;
+	overflow: hidden;
 }
 
 .decomp-img-wrap img {
-	height: 52px;
+	max-width: 100%;
+	width: auto;
+	height: auto;
+	max-height: 52px;
+	object-fit: contain;
 	display: block;
 }
 
