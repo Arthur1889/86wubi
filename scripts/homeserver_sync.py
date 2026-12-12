@@ -58,14 +58,22 @@ def run_cmd(cmd: list[str], cwd: Path | None = None, env_extra: dict[str, str] |
     env = os.environ.copy()
     if env_extra:
         env.update(env_extra)
-    return subprocess.run(
-        cmd,
-        cwd=str(cwd) if cwd else None,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+    try:
+        return subprocess.run(
+            cmd,
+            cwd=str(cwd) if cwd else None,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as exc:
+        return subprocess.CompletedProcess(
+            cmd,
+            returncode=124,
+            stdout=(exc.stdout.decode("utf-8", "replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")),
+            stderr=f"Command timed out after {timeout}s",
+        )
 
 
 def get_head_sha() -> str:
@@ -259,6 +267,7 @@ def main() -> int:
 
         logger.info("Started 86wubi homeserver watcher on %s", REPO_DIR)
         last_snap = snapshot_repo()
+        last_mirrored_head = get_head_sha()
         dirty_since: float | None = None
         last_gh_sync = time.monotonic()
 
@@ -272,17 +281,22 @@ def main() -> int:
                 dirty_since = now
                 continue
 
-            if dirty_since is not None and (now - dirty_since) >= DEBOUNCE_SEC:
+            head_changed = get_head_sha() != last_mirrored_head
+            if head_changed or (dirty_since is not None and (now - dirty_since) >= DEBOUNCE_SEC):
                 dirty_since = None
                 commit_local_edits(logger)
-                mirror_to_www(logger)
+                if mirror_to_www(logger):
+                    last_mirrored_head = get_head_sha()
                 sync_github(logger, last_push_err)
                 last_gh_sync = now
                 last_snap = snapshot_repo()
-            elif (now - last_gh_sync) >= GITHUB_INTERVAL_SEC:
+            elif dirty_since is None and (now - last_gh_sync) >= GITHUB_INTERVAL_SEC:
                 last_gh_sync = now
                 sync_github(logger, last_push_err)
-                last_snap = snapshot_repo()
+                if get_head_sha() != last_mirrored_head:
+                    if mirror_to_www(logger):
+                        last_mirrored_head = get_head_sha()
+                    last_snap = snapshot_repo()
 
     return 0
 
