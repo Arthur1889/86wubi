@@ -203,6 +203,50 @@ function WubiApp() {
 		lookupToast: "",
 		lookupToastTimer: null,
 
+		// Cheatsheet (mnemonics & all brief codes) state
+		cheatsheetSection: "all", // 'all' | 'rules' | 'l1' | 'l2' | 'l3'
+		cheatsheetZone: "all", // 'all' | 1..5
+		cheatsheetQuery: "",
+		cheatsheetL2View: "grouped", // 'grouped' | 'matrix'
+		cheatsheetL3Key: "g",
+		cheatsheetL3Strict: false,
+		cheatsheetL3Limit: 240,
+		csZoneGroups: [],
+		csLevel1: [],
+		csLevel2All: [],
+		csLevel2ByKey: {},
+		csLevel2CellMap: new Map(),
+		csLevel3All: [],
+		csLevel3ByKey: {},
+		csLevel3KeyCounts: {},
+		csIdMatrix: [
+			{ stroke: "1 · 横", cells: [
+				{ code: "11 G", pos: "左右", ex: "好 VBG · 妈 VCG · 吐 KFG" },
+				{ code: "12 F", pos: "上下", ex: "旦 JGF · 呈 KGF · 名 QKF" },
+				{ code: "13 D", pos: "杂合", ex: "正 GHD · 自 THD · 且 EGD" },
+			]},
+			{ stroke: "2 · 竖", cells: [
+				{ code: "21 H", pos: "左右", ex: "叶 KFH · 叮 KSH · 刊 FJH" },
+				{ code: "22 J", pos: "上下", ex: "卓 HJJ · 草 AJJ · 旱 JFJ" },
+				{ code: "23 K", pos: "杂合", ex: "开 GAK · 升 TAK · 进 FJPK" },
+			]},
+			{ stroke: "3 · 撇", cells: [
+				{ code: "31 T", pos: "左右", ex: "杉 SET · 形 GAET · 珍 GWET" },
+				{ code: "32 R", pos: "上下", ex: "少 ITR · 参 CDER" },
+				{ code: "33 E", pos: "杂合", ex: "必 NTE" },
+			]},
+			{ stroke: "4 · 捺/点", cells: [
+				{ code: "41 Y", pos: "左右", ex: "汉 ICY · 沐 ISY" },
+				{ code: "42 U", pos: "上下", ex: "只 KWU · 岁 MQU · 呆 KSU" },
+				{ code: "43 I", pos: "杂合", ex: "国 LGYI · 这 YPI · 困 LSI" },
+			]},
+			{ stroke: "5 · 折", cells: [
+				{ code: "51 N", pos: "左右", ex: "吧 KCN · 切 AVN · 比 XXN" },
+				{ code: "52 B", pos: "上下", ex: "元 FQB · 兄 KQB · 光 IQB" },
+				{ code: "53 V", pos: "杂合", ex: "无 FQV · 电 JNV · 万 DNV" },
+			]},
+		],
+
 		qwertyRows: QWERTY_ROWS,
 
 		init() {
@@ -228,6 +272,7 @@ function WubiApp() {
 
 			this.rebuildHfIndex();
 			this.rebuildDirectEngineIndex();
+			this.buildCheatsheetIndex();
 			this.loadArticle(this.currentArticleId);
 			this.rebuildRadicalPool();
 			this.pullCloudState();
@@ -2194,6 +2239,309 @@ function WubiApp() {
 				this.lookupToast = "";
 				this.lookupToastTimer = null;
 			}, 2500);
+		},
+
+		// --- Mnemonics & All Brief Codes Cheatsheet ---
+		buildCheatsheetIndex() {
+			const keys = data.keys || [];
+			const orderMap = new Map();
+			keys.forEach((k, idx) => orderMap.set(k.key, idx));
+
+			const zonesMap = new Map();
+			for (const k of keys) {
+				if (!zonesMap.has(k.zone)) {
+					zonesMap.set(k.zone, { zone: k.zone, zoneName: k.zoneName, keys: [] });
+				}
+				zonesMap.get(k.zone).keys.push(k);
+			}
+			this.csZoneGroups = Array.from(zonesMap.values());
+
+			this.csLevel1 = keys.map(k => ({
+				key: k.key,
+				code: k.key,
+				pos: k.pos,
+				zone: k.zone,
+				zoneName: k.zoneName,
+				keyName: k.keyName,
+				ch: k.level1,
+				fullCode: this.getCharFullCode(k.level1),
+			}));
+
+			const level2List = [];
+			const level2ByKey = {};
+			const cellMap = new Map();
+			for (const k of keys) level2ByKey[k.key] = [];
+
+			const level3List = [];
+			const level3ByKey = {};
+			const keyCounts = {};
+			for (const k of keys) {
+				level3ByKey[k.key] = [];
+				keyCounts[k.key] = { total: 0, strict: 0 };
+			}
+
+			for (const [ch, rawCodes] of Object.entries(data.charCodes || {})) {
+				const codes = (rawCodes || []).filter(c => /^[a-y]{1,4}$/.test(c));
+				if (!codes.length) continue;
+				const fullCode = codes[codes.length - 1];
+				const shortest = codes[0];
+				const rank = charRankMap.get(ch) ?? 999999;
+				const has4 = codes.some(c => c.length === 4);
+
+				for (const c of codes) {
+					const fk = c[0];
+					const zone = keyMap[fk]?.zone || 1;
+					if (c.length === 2 && level2ByKey[fk]) {
+						const item = {
+							ch,
+							code: c,
+							firstKey: fk,
+							secondKey: c[1],
+							zone,
+							fullCode,
+							rank,
+						};
+						level2List.push(item);
+						level2ByKey[fk].push(item);
+						if (!cellMap.has(c)) cellMap.set(c, item);
+					} else if (c.length === 3 && level3ByKey[fk]) {
+						const shortCode = shortest.length < 3 ? shortest : "";
+						const item = {
+							ch,
+							code: c,
+							firstKey: fk,
+							zone,
+							fullCode,
+							has4,
+							shortCode,
+							rank,
+						};
+						level3List.push(item);
+						level3ByKey[fk].push(item);
+						keyCounts[fk].total += 1;
+						if (has4) keyCounts[fk].strict += 1;
+					}
+				}
+			}
+
+			const sortKeyChar = (a, b) => {
+				const la = Array.from(a);
+				const lb = Array.from(b);
+				const len = Math.min(la.length, lb.length);
+				for (let i = 0; i < len; i++) {
+					const oa = orderMap.get(la[i]) ?? 99;
+					const ob = orderMap.get(lb[i]) ?? 99;
+					if (oa !== ob) return oa - ob;
+				}
+				return a.localeCompare(b);
+			};
+
+			for (const k of keys) {
+				level2ByKey[k.key].sort((a, b) => (orderMap.get(a.secondKey) ?? 99) - (orderMap.get(b.secondKey) ?? 99));
+			}
+			level2List.sort((a, b) => sortKeyChar(a.code, b.code));
+
+			const sortL3 = (a, b) => {
+				const cDiff = a.code.localeCompare(b.code);
+				if (cDiff !== 0) return cDiff;
+				if (a.has4 !== b.has4) return a.has4 ? -1 : 1;
+				return a.rank - b.rank;
+			};
+			for (const k of keys) {
+				level3ByKey[k.key].sort(sortL3);
+			}
+			level3List.sort(sortL3);
+
+			this.csLevel2All = level2List;
+			this.csLevel2ByKey = level2ByKey;
+			this.csLevel2CellMap = cellMap;
+			this.csLevel3All = level3List;
+			this.csLevel3ByKey = level3ByKey;
+			this.csLevel3KeyCounts = keyCounts;
+		},
+
+		setCheatsheetSection(sec) {
+			this.cheatsheetSection = sec || "all";
+			if (sec === "l3") this.cheatsheetL3Limit = 240;
+		},
+
+		setCheatsheetZone(z) {
+			this.cheatsheetZone = z === "all" ? "all" : Number(z);
+			if (this.cheatsheetZone !== "all" && this.cheatsheetL3Key !== "all") {
+				const curZone = keyMap[this.cheatsheetL3Key]?.zone;
+				if (curZone !== this.cheatsheetZone) {
+					const firstInZone = (data.keys || []).find(k => k.zone === this.cheatsheetZone);
+					if (firstInZone) this.cheatsheetL3Key = firstInZone.key;
+				}
+			}
+		},
+
+		getCheatsheetZoneGroups() {
+			const q = (this.cheatsheetQuery || "").trim().toLowerCase();
+			return this.csZoneGroups
+				.filter(g => this.cheatsheetZone === "all" || g.zone === Number(this.cheatsheetZone))
+				.map(g => {
+					const filteredKeys = !q ? g.keys : g.keys.filter(k =>
+						k.key === q ||
+						k.pos.includes(q) ||
+						k.keyName.includes(q) ||
+						k.level1.includes(q) ||
+						k.mnemonic.toLowerCase().includes(q) ||
+						k.zoneName.toLowerCase().includes(q) ||
+						(k.radicals || []).some(r => r.glyph.includes(q) || r.label.toLowerCase().includes(q))
+					);
+					return { ...g, keys: filteredKeys };
+				})
+				.filter(g => g.keys.length > 0);
+		},
+
+		getCheatsheetLevel1() {
+			const q = (this.cheatsheetQuery || "").trim().toLowerCase();
+			return this.csLevel1.filter(item => {
+				if (this.cheatsheetZone !== "all" && item.zone !== Number(this.cheatsheetZone)) return false;
+				if (!q) return true;
+				return item.ch.includes(q) || item.key === q || item.pos.includes(q) || item.keyName.includes(q) || item.fullCode.includes(q);
+			});
+		},
+
+		getCheatsheetLevel2Groups() {
+			const q = (this.cheatsheetQuery || "").trim().toLowerCase();
+			const out = [];
+			for (const k of data.keys || []) {
+				if (this.cheatsheetZone !== "all" && k.zone !== Number(this.cheatsheetZone)) continue;
+				const items = (this.csLevel2ByKey[k.key] || []).filter(it => {
+					if (!q) return true;
+					return it.ch.includes(q) || it.code.includes(q) || it.fullCode.includes(q);
+				});
+				if (items.length > 0) {
+					out.push({ keyInfo: k, items });
+				}
+			}
+			return out;
+		},
+
+		getCheatsheetMatrixKeys() {
+			return data.keys || [];
+		},
+
+		getCheatsheetMatrixCell(rKey, cKey) {
+			return this.csLevel2CellMap.get(`${rKey}${cKey}`) || null;
+		},
+
+		isCheatsheetCellDimmed(cell, rKey) {
+			if (!cell) return false;
+			if (this.cheatsheetZone !== "all" && keyMap[rKey]?.zone !== Number(this.cheatsheetZone)) return true;
+			const q = (this.cheatsheetQuery || "").trim().toLowerCase();
+			if (!q) return false;
+			return !(cell.ch.includes(q) || cell.code.includes(q) || cell.fullCode.includes(q));
+		},
+
+		getCheatsheetLevel3Stats() {
+			let total = 0;
+			for (const k of data.keys || []) {
+				if (this.cheatsheetZone !== "all" && k.zone !== Number(this.cheatsheetZone)) continue;
+				const c = this.csLevel3KeyCounts[k.key];
+				if (c) total += this.cheatsheetL3Strict ? c.strict : c.total;
+			}
+			return total;
+		},
+
+		getCheatsheetLevel3KeyList() {
+			return (data.keys || [])
+				.filter(k => this.cheatsheetZone === "all" || k.zone === Number(this.cheatsheetZone))
+				.map(k => ({
+					key: k.key,
+					zone: k.zone,
+					count: this.cheatsheetL3Strict
+						? (this.csLevel3KeyCounts[k.key]?.strict || 0)
+						: (this.csLevel3KeyCounts[k.key]?.total || 0),
+				}));
+		},
+
+		getCheatsheetLevel3View() {
+			const q = (this.cheatsheetQuery || "").trim().toLowerCase();
+			let pool;
+			if (q) {
+				pool = this.csLevel3All.filter(it => {
+					if (this.cheatsheetZone !== "all" && it.zone !== Number(this.cheatsheetZone)) return false;
+					if (this.cheatsheetL3Strict && !it.has4) return false;
+					return it.ch.includes(q) || it.code.includes(q) || it.fullCode.includes(q);
+				});
+				const limit = this.cheatsheetL3Limit;
+				return { items: pool.slice(0, limit), total: pool.length, hasMore: pool.length > limit };
+			}
+			if (this.cheatsheetL3Key !== "all") {
+				const raw = this.csLevel3ByKey[this.cheatsheetL3Key] || [];
+				pool = this.cheatsheetL3Strict ? raw.filter(it => it.has4) : raw;
+				return { items: pool, total: pool.length, hasMore: false };
+			}
+			pool = this.csLevel3All.filter(it => {
+				if (this.cheatsheetZone !== "all" && it.zone !== Number(this.cheatsheetZone)) return false;
+				if (this.cheatsheetL3Strict && !it.has4) return false;
+				return true;
+			});
+			const limit = this.cheatsheetL3Limit;
+			return { items: pool.slice(0, limit), total: pool.length, hasMore: pool.length > limit };
+		},
+
+		practiceLevel1FromCheatsheet() {
+			this.changeRadicalScope("level1");
+			this.setMode("radical");
+		},
+
+		generateBriefDrill(level = 2) {
+			let chars = [];
+			let label = "";
+			if (level === 1) {
+				chars = this.getCheatsheetLevel1().map(i => i.ch);
+				if (!chars.length) chars = this.csLevel1.map(i => i.ch);
+				label = this.cheatsheetZone === "all" ? "一级简码 25 字" : `第${this.cheatsheetZone}区一级简码`;
+			} else {
+				const groups = this.getCheatsheetLevel2Groups();
+				const allFiltered = groups.flatMap(g => g.items);
+				const ranked = [...allFiltered].sort((a, b) => a.rank - b.rank).slice(0, 120);
+				chars = ranked.map(i => i.ch);
+				label = this.cheatsheetZone === "all"
+					? `高频二级简码（前 ${chars.length} 字）`
+					: `第${this.cheatsheetZone}区全部二级简码（${chars.length} 字）`;
+			}
+			if (!chars.length) return;
+
+			const lines = [];
+			const orderedLine = [];
+			for (let i = 0; i < chars.length; i += 5) {
+				orderedLine.push(chars.slice(i, i + 5).join(""));
+			}
+			lines.push(orderedLine.join("，") + "。");
+
+			const targetChars = level === 1 ? 150 : Math.min(260, Math.max(120, chars.length * 2));
+			const randPool = [];
+			while (randPool.length < targetChars) {
+				const shuffled = [...chars].sort(() => Math.random() - 0.5);
+				randPool.push(...shuffled);
+			}
+			const trimmed = randPool.slice(0, targetChars);
+			const drillSentences = [];
+			for (let i = 0; i < trimmed.length; i += 5) {
+				const seg = trimmed.slice(i, i + 5).join("");
+				drillSentences.push(seg + ((i / 5) % 4 === 3 ? "。" : "，"));
+			}
+			const bodyText = `简码强化 · ${label}\n\n${lines.join("\n")}\n\n${drillSentences.join("").replace(/，$/, "。")}`;
+			const id = level === 1 ? "custom_brief_l1" : "custom_brief_l2";
+			const title = `简码特训 · ${label}`;
+			const existingIdx = this.customArticles.findIndex(a => a.id === id);
+			const articleObj = { id, title, category: "简码特训", text: bodyText };
+			if (existingIdx >= 0) {
+				this.customArticles.splice(existingIdx, 1, articleObj);
+			} else {
+				this.customArticles.push(articleObj);
+			}
+			this.progressMap[id] = 0;
+			localStorage.setItem("wubi_custom_articles_v1", JSON.stringify(this.customArticles));
+			localStorage.setItem("wubi_progress_v1", JSON.stringify(this.progressMap));
+			this.touchLocalState(true);
+			this.setMode("article");
+			this.loadArticle(id);
 		}
 	};
 }

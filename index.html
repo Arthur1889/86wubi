@@ -36,6 +36,9 @@
 			<button type="button" class="tab-btn" :class="{ active: mode === 'lookup' }" @click="openLookupFor(lookupQuery)">
 				字根与拆字查询
 			</button>
+			<button type="button" class="tab-btn" :class="{ active: mode === 'cheatsheet' }" @click="setMode('cheatsheet')">
+				口诀与简码表
+			</button>
 		</div>
 
 		<div class="topbar-actions">
@@ -788,6 +791,304 @@
 					</div>
 				</div>
 			</div>
+		</div>
+	</div>
+
+	<!-- ==================== 模式四：口诀与所有简码全表 ==================== -->
+	<div x-show="mode === 'cheatsheet'">
+		<div class="panel">
+			<div class="cs-topbar">
+				<div class="cs-section-tabs">
+					<button type="button" class="btn-compact" :class="{ 'btn-primary': cheatsheetSection === 'all' }" @click="setCheatsheetSection('all')">全部总览</button>
+					<button type="button" class="btn-compact" :class="{ 'btn-primary': cheatsheetSection === 'rules' }" @click="setCheatsheetSection('rules')">字根与编码口诀</button>
+					<button type="button" class="btn-compact" :class="{ 'btn-primary': cheatsheetSection === 'l1' }" @click="setCheatsheetSection('l1')" x-text="`一级简码 (${csLevel1.length})`"></button>
+					<button type="button" class="btn-compact" :class="{ 'btn-primary': cheatsheetSection === 'l2' }" @click="setCheatsheetSection('l2')" x-text="`二级简码 (${csLevel2All.length})`"></button>
+					<button type="button" class="btn-compact" :class="{ 'btn-primary': cheatsheetSection === 'l3' }" @click="setCheatsheetSection('l3')" x-text="`三级简码 (${getCheatsheetLevel3Stats()})`"></button>
+				</div>
+				<div class="cs-action-btns">
+					<button type="button" class="btn-compact btn-accent-soft" @click="practiceLevel1FromCheatsheet()">盲打一级简码 →</button>
+					<button type="button" class="btn-compact" @click="generateBriefDrill(1)">生成一级简码练习篇 →</button>
+					<button type="button" class="btn-compact" @click="generateBriefDrill(2)">生成当前二级简码特训 →</button>
+				</div>
+			</div>
+
+			<div class="cs-filter-row">
+				<div class="cs-search-wrap">
+					<input
+						type="text"
+						x-model="cheatsheetQuery"
+						placeholder="搜索汉字、简码（如 rq / trn）、键位（G / 31）或口诀关键词（如 青头 / 识别码）"
+						autocomplete="off"
+					>
+					<button type="button" class="btn-compact" x-show="cheatsheetQuery" @click="cheatsheetQuery = ''">清空</button>
+				</div>
+				<div class="cs-zone-pills">
+					<button type="button" class="btn-compact" :class="{ 'btn-primary': cheatsheetZone === 'all' }" @click="setCheatsheetZone('all')">全部五区</button>
+					<button type="button" class="btn-compact zone-pill-1" :class="{ active: cheatsheetZone === 1 }" @click="setCheatsheetZone(1)">一区·横 GFDSA</button>
+					<button type="button" class="btn-compact zone-pill-2" :class="{ active: cheatsheetZone === 2 }" @click="setCheatsheetZone(2)">二区·竖 HJKLM</button>
+					<button type="button" class="btn-compact zone-pill-3" :class="{ active: cheatsheetZone === 3 }" @click="setCheatsheetZone(3)">三区·撇 TREWQ</button>
+					<button type="button" class="btn-compact zone-pill-4" :class="{ active: cheatsheetZone === 4 }" @click="setCheatsheetZone(4)">四区·捺 YUIOP</button>
+					<button type="button" class="btn-compact zone-pill-5" :class="{ active: cheatsheetZone === 5 }" @click="setCheatsheetZone(5)">五区·折 NBVCX</button>
+				</div>
+			</div>
+		</div>
+
+		<!-- 板块一：86五笔核心口诀与拆字编码规则 -->
+		<div x-show="cheatsheetSection === 'all' || cheatsheetSection === 'rules'">
+			<!-- 五区 25 键字根助记口诀歌 -->
+			<div class="panel">
+				<div class="sub-head">
+					<span>86 五笔五区 25 键字根总口诀（点击任意键位可查看该键全部例字）</span>
+					<span class="lookup-muted">区位规矩：第一笔定区（1横 2竖 3撇 4捺 5折），第二笔/笔画数定键位</span>
+				</div>
+				<div class="cs-zones-grid">
+					<template x-for="grp in getCheatsheetZoneGroups()" :key="grp.zone">
+						<div class="cs-zone-panel" :class="`zone-${grp.zone}`">
+							<div class="cs-zone-title">
+								<strong x-text="grp.zoneName"></strong>
+								<span class="lookup-muted" x-text="`共 ${grp.keys.length} 键`"></span>
+							</div>
+							<div class="cs-key-rows">
+								<template x-for="k in grp.keys" :key="k.key">
+									<div class="cs-key-row" @click="openLookupFor(k.key)">
+										<div class="cs-key-badge">
+											<span class="cs-pos" x-text="k.pos"></span>
+											<strong x-text="k.key.toUpperCase()"></strong>
+										</div>
+										<div class="cs-key-body">
+											<div class="cs-key-line1">
+												<strong class="cs-mnemonic" x-text="k.mnemonic"></strong>
+												<span class="cs-meta" x-text="`键名「${k.keyName}」 · 一简「${k.level1}」`"></span>
+											</div>
+											<div class="cs-key-rads" x-text="(k.radicals || []).map(r => r.glyph).join('  ')"></div>
+										</div>
+									</div>
+								</template>
+							</div>
+						</div>
+					</template>
+				</div>
+				<div class="phrase-empty" x-show="getCheatsheetZoneGroups().length === 0">
+					未匹配到对应键位或字根口诀。
+				</div>
+			</div>
+
+			<!-- 拆字取码口诀与末笔字型交叉识别码矩阵 -->
+			<div class="panel" x-show="!cheatsheetQuery.trim() || '识别码口诀拆字成字字根词组键名一二三末取大优先'.includes(cheatsheetQuery.trim()) || cheatsheetQuery.includes('口诀') || cheatsheetQuery.includes('识别')">
+				<div class="sub-head">
+					<span>拆字取码口诀、词组规则与末笔交叉识别码全表</span>
+				</div>
+
+				<div class="cs-rules-grid">
+					<div class="cs-rule-card">
+						<h4>1. 拆字四大原则与取码总诀</h4>
+						<ul>
+							<li><strong>拆字原则</strong>：<code>取大优先</code>（尽量拆出笔画最多的字根）、<code>兼顾直观</code>、<code>能连不交</code>（天拆成一+大）、<code>能散不连</code>（占拆成卜+口）。</li>
+							<li><strong>合体字取码（一二三末）</strong>：不足四根按顺序取全部字根并补加 <code>识别码</code>；四根及四根以上只取 <code>第 1、2、3 根 + 最末 1 根</code>。</li>
+							<li><strong>键名字（25 字）</strong>：本键连敲四下，如 <code>王 GGGG</code>、<code>土 FFFF</code>、<code>大 DDDD</code>、<code>木 SSSS</code>、<code>工 AAAA</code>。</li>
+							<li><strong>成字字根</strong>：<code>报户口（字根所在键） + 首笔 + 次笔 + 末笔</code>（共 4 码，如 <code>雨 FGHY</code>、<code>手 RTGH</code>、<code>石 DGTG</code>、<code>文 YYGY</code>；两画字如 <code>九 VTN</code>、<code>力 LTN</code>、<code>匕 XTN</code> 只取 3 码）。</li>
+							<li><strong>五种单笔画</strong>：本键两下加两 <code>L</code>：<code>一 GGLL</code>、<code>丨 HHLL</code>、<code>丿 TTLL</code>、<code>丶 YYLL</code>、<code>乙 NNLL</code>。</li>
+						</ul>
+					</div>
+
+					<div class="cs-rule-card">
+						<h4>2. 一级简码顺口溜与词组取码诀</h4>
+						<ul>
+							<li><strong>一级简码口诀</strong>：<code>一地在要工，上是中国同；和的有人我，主产不为这；民了发以经</code>（对应 <code>GFDSA HJKLM TREWQ YUIOP NBVCX</code>）。</li>
+							<li><strong>二字词组（2 + 2）</strong>：各取前两码。例：<code>人民 = 人(WW) + 民(NA) → WWNA</code>，<code>中国 = 中(KH) + 国(LG) → KHLG</code>。</li>
+							<li><strong>三字词组（1 + 1 + 2）</strong>：前两字各首码 + 末字前两码。例：<code>计算机 = 计(Y) + 算(T) + 机(SM) → YTSM</code>。</li>
+							<li><strong>四字及多字（1 + 1 + 1 + 末1）</strong>：前三字各首码 + 末字首码。例：<code>人工智能 = 人(W) + 工(A) + 智(T) + 能(C) → WATC</code>。</li>
+						</ul>
+					</div>
+				</div>
+
+				<div class="cs-id-wrap">
+					<div class="cs-id-title">
+						<strong>3. 末笔字型交叉识别码矩阵（字根不足 4 码且重码时追加：区 = 末笔，位 = 字型 1左右 / 2上下 / 3杂合）</strong>
+					</div>
+					<div class="cs-table-scroll">
+						<table class="cs-id-table">
+							<thead>
+								<tr>
+									<th>末笔 \ 字型</th>
+									<th>1 · 左右型</th>
+									<th>2 · 上下型</th>
+									<th>3 · 杂合型（内外/独体/连交）</th>
+								</tr>
+							</thead>
+							<tbody>
+								<template x-for="row in csIdMatrix" :key="row.stroke">
+									<tr>
+										<th x-text="row.stroke"></th>
+										<template x-for="(cell, ci) in row.cells" :key="cell.code">
+											<td :class="`zone-${csIdMatrix.indexOf(row) + 1}`">
+												<strong class="cs-id-code" x-text="cell.code"></strong>
+												<div class="cs-id-ex" x-text="cell.ex"></div>
+											</td>
+										</template>
+									</tr>
+								</template>
+							</tbody>
+						</table>
+					</div>
+					<div class="lookup-muted" style="margin-top: 8px;">
+						特例约定：① 带“辶 / 廴 / 囗”的字按被包围部分的最后一笔取末笔（如 <code>进 FJPK</code>、<code>国 LGYI</code>、<code>困 LSI</code>），字型归杂合（<code>3</code>）；② 单独“丶”作捺（<code>4</code>）；③ “刀、九、力、匕”作末笔一般按折（<code>5</code>）计算。
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<!-- 板块二：一级简码全表 (25) -->
+		<div class="panel" x-show="cheatsheetSection === 'all' || cheatsheetSection === 'l1'">
+			<div class="sub-head">
+				<span>一级简码全表（共 <span x-text="getCheatsheetLevel1().length"></span> 字 · 点击单字查看拆解动画与重码）</span>
+				<span class="lookup-muted">记忆歌诀：一地在要工，上是中国同；和的有人我，主产不为这；民了发以经</span>
+			</div>
+			<div class="cs-l1-grid" x-show="getCheatsheetLevel1().length > 0">
+				<template x-for="item in getCheatsheetLevel1()" :key="item.key">
+					<button type="button" class="cs-l1-card" :class="`zone-${item.zone}`" @click="openLookupFor(item.ch)">
+						<div class="cs-l1-top">
+							<span class="cs-l1-key" x-text="item.key.toUpperCase()"></span>
+							<span class="cs-pos" x-text="item.pos"></span>
+						</div>
+						<div class="cs-l1-char" x-text="item.ch"></div>
+						<div class="cs-l1-sub" x-text="`键名:${item.keyName} · 全:${item.fullCode.toUpperCase()}`"></div>
+					</button>
+				</template>
+			</div>
+			<div class="phrase-empty" x-show="getCheatsheetLevel1().length === 0">当前筛选条件无匹配的一级简码。</div>
+		</div>
+
+		<!-- 板块三：二级简码全表 (616) -->
+		<div class="panel" x-show="cheatsheetSection === 'all' || cheatsheetSection === 'l2'">
+			<div class="sub-head">
+				<span>二级简码全表（全表共 <span x-text="csLevel2All.length"></span> 字 · 当前匹配 <span x-text="getCheatsheetLevel2Groups().reduce((s, g) => s + g.items.length, 0)"></span> 字）</span>
+				<div style="display: flex; gap: 6px; flex-wrap: wrap;">
+					<button type="button" class="btn-compact" :class="{ 'btn-primary': cheatsheetL2View === 'grouped' }" @click="cheatsheetL2View = 'grouped'">首键分组视图</button>
+					<button type="button" class="btn-compact" :class="{ 'btn-primary': cheatsheetL2View === 'matrix' }" @click="cheatsheetL2View = 'matrix'">25×25 经典总表矩阵</button>
+				</div>
+			</div>
+
+			<!-- 视图 A：按首键分组卡片（清晰不挤） -->
+			<div x-show="cheatsheetL2View === 'grouped'">
+				<div class="cs-l2-groups" x-show="getCheatsheetLevel2Groups().length > 0">
+					<template x-for="grp in getCheatsheetLevel2Groups()" :key="grp.keyInfo.key">
+						<div class="cs-l2-group" :class="`zone-${grp.keyInfo.zone}`">
+							<div class="cs-l2-head">
+								<div>
+									<strong class="cs-l2-key" x-text="grp.keyInfo.key.toUpperCase()"></strong>
+									<span x-text="`${grp.keyInfo.pos} ${grp.keyInfo.keyName}键（一简:${grp.keyInfo.level1}）`"></span>
+								</div>
+								<span class="lookup-muted" x-text="`${grp.items.length} 字`"></span>
+							</div>
+							<div class="cs-code-grid">
+								<template x-for="it in grp.items" :key="it.code">
+									<button type="button" class="cs-code-chip" :title="`${it.ch}｜二级简码 ${it.code.toUpperCase()}｜全码 ${it.fullCode.toUpperCase()}`" @click="openLookupFor(it.ch)">
+										<span class="cs-chip-ch" x-text="it.ch"></span>
+										<code class="cs-chip-code" x-text="it.code.toUpperCase()"></code>
+									</button>
+								</template>
+							</div>
+						</div>
+					</template>
+				</div>
+				<div class="phrase-empty" x-show="getCheatsheetLevel2Groups().length === 0">当前筛选条件无匹配的二级简码。</div>
+			</div>
+
+			<!-- 视图 B：25×25 经典二级简码矩阵 -->
+			<div class="cs-table-scroll" x-show="cheatsheetL2View === 'matrix'">
+				<table class="cs-matrix-table">
+					<thead>
+						<tr>
+							<th>首\次</th>
+							<template x-for="ck in getCheatsheetMatrixKeys()" :key="ck.key">
+								<th :class="`zone-${ck.zone}`" :title="`${ck.pos} ${ck.key.toUpperCase()} (${ck.keyName})`">
+									<div x-text="ck.key.toUpperCase()"></div>
+									<span class="cs-mx-pos" x-text="ck.pos"></span>
+								</th>
+							</template>
+						</tr>
+					</thead>
+					<tbody>
+						<template x-for="rk in getCheatsheetMatrixKeys()" :key="rk.key">
+							<tr :class="{ 'row-dimmed': cheatsheetZone !== 'all' && rk.zone !== Number(cheatsheetZone) }">
+								<th :class="`zone-${rk.zone}`" :title="`${rk.pos} ${rk.key.toUpperCase()} (${rk.keyName})`">
+									<strong x-text="rk.key.toUpperCase()"></strong>
+									<span class="cs-mx-pos" x-text="rk.pos"></span>
+								</th>
+								<template x-for="ck in getCheatsheetMatrixKeys()" :key="`${rk.key}_${ck.key}`">
+									<td :class="{ dimmed: isCheatsheetCellDimmed(getCheatsheetMatrixCell(rk.key, ck.key), rk.key) }">
+										<template x-if="getCheatsheetMatrixCell(rk.key, ck.key)">
+											<button
+												type="button"
+												class="cs-mx-btn"
+												:title="`${getCheatsheetMatrixCell(rk.key, ck.key).ch}｜${getCheatsheetMatrixCell(rk.key, ck.key).code.toUpperCase()}（全码 ${getCheatsheetMatrixCell(rk.key, ck.key).fullCode.toUpperCase()}）`"
+												@click="openLookupFor(getCheatsheetMatrixCell(rk.key, ck.key).ch)"
+												x-text="getCheatsheetMatrixCell(rk.key, ck.key).ch"
+											></button>
+										</template>
+										<template x-if="!getCheatsheetMatrixCell(rk.key, ck.key)">
+											<span class="cs-mx-empty">·</span>
+										</template>
+									</td>
+								</template>
+							</tr>
+						</template>
+					</tbody>
+				</table>
+			</div>
+		</div>
+
+		<!-- 板块四：三级简码全表 (5173) -->
+		<div class="panel" x-show="cheatsheetSection === 'all' || cheatsheetSection === 'l3'">
+			<div class="sub-head">
+				<span>三级简码全表（当前条件共 <span x-text="getCheatsheetLevel3Stats()"></span> 条 · 点击任意字查看拆解详情）</span>
+				<label style="font-size: 0.82rem; font-weight: 400; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+					<input type="checkbox" x-model="cheatsheetL3Strict">
+					仅显示带 4 码全码的典型三级简码（含 3 码全码时取消勾选）
+				</label>
+			</div>
+
+			<div class="cs-l3-keybar" x-show="!cheatsheetQuery.trim()">
+				<button type="button" class="btn-compact" :class="{ 'btn-primary': cheatsheetL3Key === 'all' }" @click="cheatsheetL3Key = 'all'; cheatsheetL3Limit = 240">
+					全部（分页浏览）
+				</button>
+				<template x-for="item in getCheatsheetLevel3KeyList()" :key="item.key">
+					<button
+						type="button"
+						class="btn-compact"
+						:class="[`zone-pill-${item.zone}`, cheatsheetL3Key === item.key ? 'active' : '']"
+						@click="cheatsheetL3Key = item.key"
+						x-text="`${item.key.toUpperCase()} (${item.count})`"
+					></button>
+				</template>
+			</div>
+
+			<div class="lookup-muted" style="margin: 6px 0 8px;" x-show="cheatsheetQuery.trim()">
+				已在全部 <span x-text="csLevel3All.length"></span> 条三级简码中全局搜索「<strong x-text="cheatsheetQuery.trim()"></strong>」，共命中 <strong x-text="getCheatsheetLevel3View().total"></strong> 条：
+			</div>
+
+			<div class="cs-l3-grid" x-show="getCheatsheetLevel3View().items.length > 0">
+				<template x-for="it in getCheatsheetLevel3View().items" :key="`${it.code}_${it.ch}`">
+					<button type="button" class="cs-l3-card" :title="`${it.ch}｜三码 ${it.code.toUpperCase()}｜全码 ${it.fullCode.toUpperCase()}`" @click="openLookupFor(it.ch)">
+						<div class="cs-l3-main">
+							<strong class="cs-l3-ch" x-text="it.ch"></strong>
+							<code class="cs-chip-code" x-text="it.code.toUpperCase()"></code>
+						</div>
+						<div class="cs-l3-meta">
+							<span x-text="it.fullCode !== it.code ? `全:${it.fullCode.toUpperCase()}` : '三码全码'"></span>
+							<span class="cs-short-tag" x-show="it.shortCode" x-text="`更简:${it.shortCode.toUpperCase()}`"></span>
+						</div>
+					</button>
+				</template>
+			</div>
+
+			<div class="cs-load-more" x-show="getCheatsheetLevel3View().hasMore">
+				<button type="button" class="btn-accent-soft" @click="cheatsheetL3Limit += 240" x-text="`继续加载 240 条（已显示 ${getCheatsheetLevel3View().items.length} / ${getCheatsheetLevel3View().total}）`"></button>
+				<button type="button" @click="cheatsheetL3Limit = getCheatsheetLevel3View().total">一次性显示全部 <span x-text="getCheatsheetLevel3View().total"></span> 条</button>
+			</div>
+
+			<div class="phrase-empty" x-show="getCheatsheetLevel3View().items.length === 0">当前筛选条件无匹配的三级简码。</div>
 		</div>
 	</div>
 
