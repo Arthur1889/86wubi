@@ -340,7 +340,7 @@
 
 					<div class="phrase-hint-card" x-show="showPhraseHint && getActivePhrase()">
 						<span class="phrase-pill">词组连打</span>
-						<strong class="phrase-word" x-text="getActivePhrase()?.word || ''"></strong>
+						<strong class="phrase-word" x-text="getActivePhrase()?.text || ''"></strong>
 						<code class="phrase-code" x-text="(getActivePhrase()?.code || '').toUpperCase()"></code>
 						<span class="phrase-step" x-text="getActivePhraseProgressText(getActivePhrase())"></span>
 					</div>
@@ -370,7 +370,7 @@
 			</div>
 
 			<div class="article-text" :class="`size-${fontSize}`">
-				<template x-for="seg in getSegments(true)" :key="seg.k"><span :class="seg.cls" :title="seg.title" x-text="seg.text"></span></template><span id="cursor"></span><template x-for="seg in getSegments(false)" :key="seg.k"><span :class="seg.cls" :title="seg.title" x-text="seg.text"></span></template>
+				<template x-for="seg in getSegments(true)" :key="seg.k"><span :class="seg.cls" :title="seg.title" x-text="seg.text"></span></template><span id="cursor" x-show="progress < target.length" :class="getCurrentCharClass()" :title="getCurrentCharTitle()" x-text="getCurrentChar()"></span><template x-for="seg in getSegments(false)" :key="seg.k"><span :class="seg.cls" :title="seg.title" x-text="seg.text"></span></template>
 			</div>
 
 			<!-- 本篇打完结算与操作卡片 -->

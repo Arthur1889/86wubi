@@ -757,7 +757,7 @@ function WubiApp() {
 			if (phrase && phrase.code && this.progress === phrase.start) {
 				const keys = Array.from(phrase.code);
 				const stepIdx = this.inputMode === "builtin" ? Math.min(this.directBuffer.length, keys.length - 1) : 0;
-				return { keys, stepIdx, label: `词组「${phrase.word}」四码：${phrase.code.toUpperCase()}` };
+				return { keys, stepIdx, label: `词组「${phrase.text}」四码：${phrase.code.toUpperCase()}` };
 			}
 			const ch = this.getCurrentChar();
 			if (!this.isCjk(ch)) return { keys: [], stepIdx: -1, label: "" };
@@ -769,9 +769,20 @@ function WubiApp() {
 			return { keys, stepIdx, label: `单字「${ch}」编码：${codes.join(" / ").toUpperCase()}` };
 		},
 
+		getCurrentCharClass() {
+			const active = this.getActivePhrase();
+			return active && this.highlightPhrases ? "char-current hf-word hf-active" : "char-current";
+		},
+
+		getCurrentCharTitle() {
+			const active = this.getActivePhrase();
+			if (!active || !this.highlightPhrases) return "";
+			return active.code ? `词组「${active.text}」· 五笔：${active.code}` : `词组「${active.text}」`;
+		},
+
 		getSegments(isDone) {
 			const p = this.progress;
-			const rangeStart = isDone ? 0 : p;
+			const rangeStart = isDone ? 0 : Math.min(this.target.length, p + 1);
 			const rangeEnd = isDone ? p : this.target.length;
 			if (rangeStart >= rangeEnd) return [];
 			const active = this.progress < this.target.length ? this.charPhraseMap[this.progress] : null;
@@ -863,8 +874,9 @@ function WubiApp() {
 			if (!stage || !cursor || !box) return 0;
 
 			const cursorRect = cursor.getBoundingClientRect();
-			const topClearance = this.inputDockMode === "top" ? Math.max(150, box.offsetHeight + 28) : 60;
-			if (cursorRect.bottom > window.innerHeight - 120 || cursorRect.top < topClearance) {
+			const topClearance = this.inputDockMode === "top" ? Math.max(130, box.offsetHeight + 24) : 40;
+			const bottomClearance = window.innerHeight - 60;
+			if (cursorRect.width > 0 && (cursorRect.bottom > bottomClearance || cursorRect.top < topClearance)) {
 				cursor.scrollIntoView({ block: "center", behavior: "auto" });
 			}
 			if (this.inputDockMode === "top") {
@@ -906,7 +918,7 @@ function WubiApp() {
 			const ch = this.target[pos];
 			if (!this.isCjk(ch)) return;
 			const phrase = this.charPhraseMap[pos];
-			const token = phrase && phrase.word ? phrase.word : ch;
+			const token = phrase && phrase.text ? phrase.text : ch;
 			if (!this.sessionWeakList.includes(token)) {
 				this.sessionWeakList = [...this.sessionWeakList, token];
 			}
@@ -1689,6 +1701,7 @@ function WubiApp() {
 				if (json && json.data) {
 					this.mergeSyncPayload(json.data);
 					this.progress = Math.min(Number(this.progressMap[this.currentArticleId]) || 0, this.target.length);
+					this.$nextTick(() => this.moveInputBox());
 				}
 				this.syncStatus = "synced";
 				this.syncMessage = `已云同步 (${new Date().toLocaleTimeString()})`;
