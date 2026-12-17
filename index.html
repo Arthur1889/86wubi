@@ -55,6 +55,46 @@
 			<button type="button" class="btn-compact" @click="toggleStatsPanel()">收起</button>
 		</div>
 
+		<div class="skill-summary-card">
+			<div class="skill-summary-head">
+				<div class="skill-tier-row">
+					<span class="phrase-pill">当前打字水平总结</span>
+					<strong class="skill-tier-name" x-text="getTypingSkillSummary().tier"></strong>
+				</div>
+				<span class="skill-trend-pill" :class="`trend-${getTypingSkillSummary().trendDir}`" x-text="getTypingSkillSummary().trendText"></span>
+			</div>
+
+			<div class="skill-progress-wrap" x-show="getTypingSkillSummary().refWpm > 0">
+				<div class="skill-progress-meta">
+					<span>综合均速：<strong x-text="`${getTypingSkillSummary().refWpm} 字/分`"></strong>（历史最佳 <strong x-text="`${getTypingSkillSummary().bestWpm} 字/分`"></strong>）</span>
+					<span x-show="getTypingSkillSummary().level > 0 && getTypingSkillSummary().level < 5" x-text="`距下一档 ${getTypingSkillSummary().nextTarget} 字/分 还差 ${getTypingSkillSummary().gapToNext} 字/分`"></span>
+					<span x-show="getTypingSkillSummary().level === 5">已达极速大师段位</span>
+				</div>
+				<div class="progress-track">
+					<div class="progress-fill" :style="`width: ${getTypingSkillSummary().tierProgress}%`"></div>
+				</div>
+			</div>
+
+			<div class="skill-dims">
+				<span class="skill-dim-pill">近期准确率：<strong x-text="getTypingSkillSummary().avgAccuracy !== null ? `${getTypingSkillSummary().avgAccuracy}%` : '--'"></strong></span>
+				<span class="skill-dim-pill">整词覆盖率：<strong x-text="getTypingSkillSummary().avgPhraseRatio !== null ? `${getTypingSkillSummary().avgPhraseRatio}%` : '--'"></strong></span>
+				<span class="skill-dim-pill" x-show="getTypingSkillSummary().avgCharLen !== null">平均码长：<strong x-text="`${getTypingSkillSummary().avgCharLen} 键/字`"></strong></span>
+				<span class="skill-dim-pill" x-show="getTypingSkillSummary().avgKeyRate !== null">平均击键：<strong x-text="`${getTypingSkillSummary().avgKeyRate} 键/秒`"></strong></span>
+				<span class="skill-dim-pill">字根正确率：<strong x-text="getTypingSkillSummary().radAccuracy !== null ? `${getTypingSkillSummary().radAccuracy}% (${getTypingSkillSummary().radTotal}题)` : '暂无练习'"></strong></span>
+			</div>
+
+			<ul class="skill-insights">
+				<template x-for="(tip, idx) in getTypingSkillSummary().insights" :key="idx">
+					<li x-text="tip"></li>
+				</template>
+			</ul>
+
+			<div class="skill-quick-actions" x-show="getTypingSkillSummary().weakestZone > 0 || getTypingSkillSummary().weakCount > 0">
+				<button type="button" class="btn-compact" x-show="getTypingSkillSummary().weakestZone > 0" @click="practiceZoneFromLookup(getTypingSkillSummary().weakestZone)" x-text="`强化「${getTypingSkillSummary().weakestZoneName}」字根 →`"></button>
+				<button type="button" class="btn-compact btn-accent-soft" x-show="getTypingSkillSummary().weakCount > 0" @click="generateWeakDrillFromSession(true)">生成生疏字词特训篇 →</button>
+			</div>
+		</div>
+
 		<div class="summary-grid">
 			<div class="summary-tile">
 				<span class="tile-label">累计完成篇次</span>
@@ -450,22 +490,31 @@
 			<div class="article-complete-card" x-show="isArticleFinished()" @click.stop>
 				<div class="complete-title">
 					<span>🎉 恭喜完成《<span x-text="getCurrentArticle()?.title || ''"></span>》</span>
-					<span class="complete-badge" x-show="getCompletionRecord()" x-text="`已累计完成 ${getCompletionRecord()?.count || 0} 次 · 历史最佳 ${getCompletionRecord()?.bestWpm || 0} 字/分`"></span>
+					<span class="complete-badge" x-show="sessionCompletedRecorded || getCompletionRecord()" x-text="sessionCompletedRecorded ? `✓ 已自动打卡记录 · 累计 ${getCompletionRecord()?.count || 1} 次 · 历史最佳 ${getCompletionRecord()?.bestWpm || 0} 字/分` : `历史最佳 ${getCompletionRecord()?.bestWpm || 0} 字/分`"></span>
 				</div>
 				<div class="complete-metrics">
 					<span>篇幅：<strong x-text="`${target.length} 字`"></strong></span>
 					<span>净用时：<strong x-text="formatDuration(getSessionDurationSec())"></strong></span>
 					<span>速度：<strong x-text="wpm > 0 ? `${wpm} 字/分` : '--'"></strong></span>
-					<span>整词连打：<strong x-text="`${sessionPhrasesTyped} 词`"></strong></span>
+					<span x-show="getSessionAccuracy() !== null">准确率：<strong x-text="`${getSessionAccuracy()}%`"></strong></span>
+					<span>整词连打：<strong x-text="`${sessionPhrasesTyped} 词${getPhraseHitRatio() !== '--' ? '（覆盖 ' + getPhraseHitRatio() + '）' : ''}`"></strong></span>
 					<span x-show="sessionKeystrokes > 0">击键：<strong x-text="getSessionKeyRate()"></strong></span>
 					<span x-show="sessionKeystrokes > 0">平均码长：<strong x-text="getSessionCharLen()"></strong></span>
 					<span>回改：<strong x-text="`${sessionBackspaces} 次`"></strong></span>
 					<span>本轮生疏字词：<strong x-text="`${sessionWeakList.length} 个`"></strong></span>
 				</div>
+				<div class="complete-level-box">
+					<div class="complete-level-head">
+						<span class="phrase-pill" x-text="getSessionAssessment().tier"></span>
+						<strong x-text="getSessionAssessment().overallLine"></strong>
+					</div>
+					<div class="complete-level-note" x-text="getSessionAssessment().note"></div>
+				</div>
 				<div class="complete-actions">
-					<button type="button" class="btn-primary" @click="markArticleCompleted()" x-text="sessionCompletedRecorded ? `✓ 已完成打卡（累计 ${getCompletionRecord()?.count || 1} 次）` : '✓ 完成打卡并记录成绩'"></button>
-					<button type="button" class="btn-accent-soft" @click="goToNextArticle()" x-show="getAllArticles().length > 1" x-text="`下一篇：${getNextArticle()?.title || ''} →`"></button>
+					<button type="button" :class="sessionCompletedRecorded ? 'btn-accent-soft' : 'btn-primary'" @click="markArticleCompleted()" x-text="sessionCompletedRecorded ? `✓ 已自动打卡记录（第 ${getCompletionRecord()?.count || 1} 次）` : '✓ 补记本次完成打卡并记录成绩'"></button>
+					<button type="button" :class="sessionCompletedRecorded ? 'btn-primary' : 'btn-accent-soft'" @click="goToNextArticle()" x-show="getAllArticles().length > 1" x-text="`下一篇：${getNextArticle()?.title || ''} →`"></button>
 					<button type="button" @click="resetProgress()">再来一遍</button>
+					<button type="button" @click="if (!showStatsPanel) toggleStatsPanel(); window.scrollTo({ top: 0, behavior: 'smooth' })">查看水平总评与趋势</button>
 					<button type="button" @click="generateReinforceFromArticle()" x-show="articlePhraseStats.uniquePhrases.length > 0">用本篇高频词生成强化篇</button>
 					<button type="button" class="btn-accent-soft" @click="generateWeakDrillFromSession(false)" x-show="sessionWeakList.length > 0">针对本轮生疏字词生成特训</button>
 				</div>

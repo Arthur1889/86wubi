@@ -360,6 +360,9 @@ function WubiApp() {
 			localStorage.setItem(storageKey, this[prop] ? "1" : "0");
 			if (prop === "skipPunct" && this.skipPunct) {
 				this.advanceSkippable();
+				if (this.sessionTyped >= 1 && this.isArticleFinished() && !this.sessionCompletedRecorded) {
+					this.markArticleCompleted();
+				}
 			}
 			this.touchLocalState();
 			this.$nextTick(() => this.triggerMoveInputBox());
@@ -414,6 +417,22 @@ function WubiApp() {
 		getSessionCharLen() {
 			if (!this.sessionTyped || !this.sessionKeystrokes) return "--";
 			return `${(this.sessionKeystrokes / this.sessionTyped).toFixed(2)} 键/字`;
+		},
+
+		getSessionAccuracy() {
+			const total = this.sessionTyped + this.sessionWrongCount + this.sessionBackspaces;
+			if (!this.sessionTyped && total <= 0) return null;
+			return Math.max(0, Math.min(100, Math.round((this.sessionTyped / Math.max(1, total)) * 100)));
+		},
+
+		getTypingLevelMeta(wpmVal) {
+			const w = Number(wpmVal) || 0;
+			if (w <= 0) return { level: 0, tier: "待测水平", nextTarget: 20, progress: 0 };
+			if (w < 20) return { level: 1, tier: "Lv.1 · 字根初识", nextTarget: 20, progress: Math.max(10, Math.round((w / 20) * 100)) };
+			if (w < 40) return { level: 2, tier: "Lv.2 · 拆字进阶", nextTarget: 40, progress: Math.round(((w - 20) / 20) * 100) };
+			if (w < 60) return { level: 3, tier: "Lv.3 · 熟练盲打", nextTarget: 60, progress: Math.round(((w - 40) / 20) * 100) };
+			if (w < 85) return { level: 4, tier: "Lv.4 · 高效高手", nextTarget: 85, progress: Math.round(((w - 60) / 25) * 100) };
+			return { level: 5, tier: "Lv.5 · 极速大师", nextTarget: 100, progress: 100 };
 		},
 
 		getPhraseHitRatio() {
@@ -478,16 +497,25 @@ function WubiApp() {
 			}
 			this.stopIdleTicker();
 			this.progress = this.target.length;
-			this.saveProgress();
+			this.progressMap[this.currentArticleId] = this.progress;
+			localStorage.setItem("wubi_progress_v1", JSON.stringify(this.progressMap));
 			this.sessionCompletedRecorded = true;
 
 			const prev = this.completedMap[this.currentArticleId] || { count: 0, bestWpm: 0 };
 			const dur = this.getSessionDurationSec();
 			const currWpm = this.wpm || prev.lastWpm || 0;
+			const acc = this.getSessionAccuracy();
+			const possiblePhrase = this.articlePhraseStats?.phraseCharCount || 0;
+			const phraseRatio = possiblePhrase && this.sessionPhraseChars
+				? Math.min(100, Math.round((this.sessionPhraseChars / possiblePhrase) * 100))
+				: 0;
+
 			this.completedMap[this.currentArticleId] = {
 				count: (prev.count || 0) + 1,
 				lastWpm: currWpm,
 				bestWpm: Math.max(prev.bestWpm || 0, this.wpm || 0),
+				lastAccuracy: acc,
+				bestAccuracy: acc !== null ? Math.max(prev.bestAccuracy || 0, acc) : (prev.bestAccuracy ?? null),
 				lastDurationSec: dur,
 				lastAt: new Date().toISOString(),
 			};
@@ -500,6 +528,11 @@ function WubiApp() {
 				wpm: currWpm,
 				keyRate: this.sessionKeystrokes && dur ? Number((this.sessionKeystrokes / dur).toFixed(1)) : 0,
 				charLen: this.sessionTyped && this.sessionKeystrokes ? Number((this.sessionKeystrokes / this.sessionTyped).toFixed(2)) : 0,
+				accuracy: acc,
+				typedChars: this.sessionTyped || this.target.length,
+				backspaces: this.sessionBackspaces,
+				wrongCount: this.sessionWrongCount,
+				phraseRatio,
 				durationSec: dur,
 				phrasesTyped: this.sessionPhrasesTyped,
 				weakCount: this.sessionWeakList.length,
@@ -544,7 +577,7 @@ function WubiApp() {
 			this.sessionBackspaces = 0;
 			this.sessionWrongCount = 0;
 			this.sessionWeakList = [];
-			this.sessionCompletedRecorded = false;
+			this.sessionCompletedRecorded = this.progress >= this.target.length && (this.completedMap[art.id]?.count || 0) > 0;
 			this.wpm = 0;
 			this.showEditor = false;
 			this.showFusionPanel = false;
@@ -1057,16 +1090,25 @@ function WubiApp() {
 					this.sessionPhraseChars += matchedNow;
 				}
 				const elapsedMin = Math.max(this.activeAccumMs / 60000, 0.05);
-				if (this.sessionTyped >= 2) {
+				if (this.sessionTyped >= 2 || this.isArticleFinished()) {
 					this.wpm = Math.round(this.sessionTyped / elapsedMin);
 				}
 				if (this.isArticleFinished()) {
 					this.sessionEndMs = now;
 					this.stopIdleTicker();
+					if (!this.sessionCompletedRecorded) {
+						this.markArticleCompleted();
+					}
+					this.$nextTick(() => {
+						const card = document.querySelector(".article-complete-card");
+						if (card) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+					});
 				}
 			}
 
-			this.saveProgress();
+			if (!this.sessionCompletedRecorded) {
+				this.saveProgress();
+			}
 			this.scheduleMoveInputBox();
 			return unmatched;
 		},
@@ -1239,7 +1281,7 @@ function WubiApp() {
 			this.sessionBackspaces = 0;
 			this.sessionWrongCount = 0;
 			this.sessionWeakList = [];
-			this.sessionCompletedRecorded = false;
+			this.sessionCompletedRecorded = this.progress >= this.target.length && (this.completedMap[art.id]?.count || 0) > 0;
 			this.wpm = 0;
 			this.advanceSkippable();
 			this.scheduleMoveInputBox();
@@ -1622,6 +1664,174 @@ function WubiApp() {
 			return Math.max(0, ...Object.values(this.completedMap || {}).map(v => v?.bestWpm || 0));
 		},
 
+		getTypingSkillSummary() {
+			const history = (this.practiceHistory || []).filter(h => h && typeof h.ts === "number");
+			const validWpmList = history.filter(h => (h.wpm || 0) > 0);
+			const recent5 = validWpmList.slice(0, 5);
+			const prev5 = validWpmList.slice(5, 10);
+
+			const avgWpm = recent5.length
+				? Math.round(recent5.reduce((s, h) => s + (h.wpm || 0), 0) / recent5.length)
+				: 0;
+			const bestWpm = Math.max(this.getBestOverallWpm(), ...validWpmList.map(h => h.wpm || 0), 0);
+
+			let trendText = "待积累更多对比成绩";
+			let trendDir = "flat";
+			if (recent5.length >= 2 && prev5.length >= 1) {
+				const recentAvg = recent5.reduce((s, h) => s + (h.wpm || 0), 0) / recent5.length;
+				const prevAvg = prev5.reduce((s, h) => s + (h.wpm || 0), 0) / prev5.length;
+				const diff = Math.round(recentAvg - prevAvg);
+				if (diff >= 3) {
+					trendText = `↑ 近期提速 +${diff} 字/分`;
+					trendDir = "up";
+				} else if (diff <= -3) {
+					trendText = `↓ 较前期波动 ${diff} 字/分`;
+					trendDir = "down";
+				} else {
+					trendText = "→ 速度发挥平稳";
+					trendDir = "flat";
+				}
+			}
+
+			const accList = recent5.filter(h => typeof h.accuracy === "number");
+			const avgAccuracy = accList.length
+				? Math.round(accList.reduce((s, h) => s + h.accuracy, 0) / accList.length)
+				: null;
+
+			const charLenList = validWpmList.slice(0, 10).filter(h => (h.charLen || 0) > 0);
+			const avgCharLen = charLenList.length
+				? Number((charLenList.reduce((s, h) => s + h.charLen, 0) / charLenList.length).toFixed(2))
+				: null;
+
+			const keyRateList = validWpmList.slice(0, 10).filter(h => (h.keyRate || 0) > 0);
+			const avgKeyRate = keyRateList.length
+				? Number((keyRateList.reduce((s, h) => s + h.keyRate, 0) / keyRateList.length).toFixed(1))
+				: null;
+
+			const phraseRatioList = recent5.filter(h => (h.phraseRatio || 0) > 0);
+			const avgPhraseRatio = phraseRatioList.length
+				? Math.round(phraseRatioList.reduce((s, h) => s + h.phraseRatio, 0) / phraseRatioList.length)
+				: null;
+
+			let radCorrect = 0;
+			let radWrong = 0;
+			const zoneMistakeCounts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+			for (const st of Object.values(this.radicalItemStats || {})) {
+				radCorrect += st?.correct || 0;
+				radWrong += st?.wrong || 0;
+			}
+			for (const m of this.radicalMistakes || []) {
+				if (m?.zone && zoneMistakeCounts[m.zone] !== undefined) {
+					zoneMistakeCounts[m.zone] += 1;
+				}
+			}
+			const radTotal = radCorrect + radWrong;
+			const radAccuracy = radTotal > 0 ? Math.round((radCorrect / radTotal) * 100) : null;
+			const weakestZoneEntry = Object.entries(zoneMistakeCounts)
+				.filter(([, cnt]) => cnt > 0)
+				.sort((a, b) => b[1] - a[1])[0] || null;
+			const zoneNames = { "1": "一区·横", "2": "二区·竖", "3": "三区·撇", "4": "四区·捺", "5": "五区·折" };
+
+			const weakCount = Object.keys(this.weakCharsMap || {}).length;
+			const completedCount = this.getTotalCompletedCount();
+			const refWpm = avgWpm || (this.sessionTyped >= 10 ? this.wpm : 0) || bestWpm;
+			const meta = this.getTypingLevelMeta(refWpm);
+			const gapToNext = refWpm > 0 && meta.level < 5 ? Math.max(1, meta.nextTarget - refWpm) : 0;
+
+			const insights = [];
+			if (completedCount === 0 && refWpm === 0) {
+				insights.push("尚无完整交卷成绩；打完当前文章会自动打卡记录，并立即生成速度、准确率与段位评估。");
+			} else {
+				if (avgAccuracy !== null && avgAccuracy < 92) {
+					insights.push(`近期干净准确率为 ${avgAccuracy}%（回改或误打偏多），建议适度放慢 10% 求稳，减少回改后速度会自然上涨。`);
+				} else if (avgAccuracy !== null && avgAccuracy >= 97) {
+					insights.push(`近期准确率高达 ${avgAccuracy}%，指法稳定性出色，可尝试看着词组提示提前预读连打。`);
+				}
+				if (avgPhraseRatio !== null && avgPhraseRatio < 45) {
+					insights.push(`近期整词连打覆盖约 ${avgPhraseRatio}%，建议多用四码整词直接上屏、少逐字拆解以明显压低码长。`);
+				} else if (avgPhraseRatio !== null && avgPhraseRatio >= 65) {
+					insights.push(`高频词连打覆盖达 ${avgPhraseRatio}%，整词节奏运用非常熟练。`);
+				}
+				if (refWpm > 0 && meta.level < 3) {
+					insights.push(`当前综合均速 ${refWpm} 字/分，距离「Lv.3 · 熟练盲打（40 字/分）」还差 ${Math.max(1, 40 - refWpm)} 字/分，推荐先练「一二级简码高密度短文」。`);
+				} else if (refWpm >= 40 && meta.level === 3) {
+					insights.push(`当前综合均速 ${refWpm} 字/分，距离「Lv.4 · 高效高手（60 字/分）」还差 ${gapToNext} 字/分，建议攻克高频生疏字并多练「高频融合」篇目。`);
+				} else if (refWpm >= 60) {
+					insights.push(`已进入高水平盲打梯队（均速 ${refWpm} 字/分，历史最高 ${bestWpm} 字/分），可挑战长篇《冰灯》《早茶文化》及难拆字特训。`);
+				}
+			}
+			if (weakCount >= 5) {
+				const topWeak = this.getTopWeakTokens(4).map(w => w.token).join("、");
+				insights.push(`累计收录 ${weakCount} 个薄弱字词（如 ${topWeak}），可点击「生成生疏字词特训篇」集中扫盲。`);
+			}
+			if (weakestZoneEntry) {
+				insights.push(`字根练习待巩固重点在「${zoneNames[weakestZoneEntry[0]]}」（错题 ${weakestZoneEntry[1]} 道）。`);
+			}
+
+			return {
+				hasData: history.length > 0 || completedCount > 0 || refWpm > 0,
+				tier: meta.level === 0 ? "待测水平（完成首篇即评定）" : meta.tier,
+				level: meta.level,
+				refWpm,
+				avgWpm,
+				bestWpm,
+				nextTarget: meta.nextTarget,
+				gapToNext,
+				tierProgress: meta.progress,
+				trendText,
+				trendDir,
+				avgAccuracy,
+				avgCharLen,
+				avgKeyRate,
+				avgPhraseRatio,
+				radAccuracy,
+				radTotal,
+				weakCount,
+				completedCount,
+				weakestZone: weakestZoneEntry ? Number(weakestZoneEntry[0]) : 0,
+				weakestZoneName: weakestZoneEntry ? zoneNames[weakestZoneEntry[0]] : "",
+				summaryLine: insights[0] || "保持每日练习与错题复盘，输入手感会越来越流畅。",
+				insights,
+			};
+		},
+
+		getSessionAssessment() {
+			const overall = this.getTypingSkillSummary();
+			const rec = this.getCompletionRecord();
+			const acc = this.getSessionAccuracy();
+			const currWpm = this.wpm || 0;
+			const meta = this.getTypingLevelMeta(currWpm || overall.refWpm);
+			const isNewBest = currWpm > 0 && rec && currWpm >= (rec.bestWpm || 0) && (rec.count || 0) >= 1;
+
+			const notes = [];
+			if (currWpm > 0) {
+				if (isNewBest && (rec?.count || 0) > 1) {
+					notes.push(`🏆 刷新本篇最佳纪录（${currWpm} 字/分）！`);
+				} else if (overall.avgWpm > 0 && currWpm >= overall.avgWpm + 3) {
+					notes.push(`比近期均速快 +${currWpm - overall.avgWpm} 字/分`);
+				} else if (overall.avgWpm > 0 && currWpm <= overall.avgWpm - 5) {
+					notes.push(`略低于近期均速 ${overall.avgWpm} 字/分（或含难字适应）`);
+				}
+			}
+			if (acc !== null) {
+				if (acc >= 97) notes.push(`准确率 ${acc}% 极稳`);
+				else if (acc < 90) notes.push(`准确率 ${acc}%，减少回改可再提速`);
+			}
+			if (this.sessionWeakList.length > 0) {
+				notes.push(`收集了 ${this.sessionWeakList.length} 个生疏字词，建议趁热特训`);
+			}
+			return {
+				tier: meta.level > 0 ? meta.tier : overall.tier,
+				level: meta.level || overall.level,
+				accuracy: acc,
+				isNewBest,
+				note: notes.join(" · ") || overall.summaryLine,
+				overallLine: overall.avgWpm > 0
+					? `当前综合水平：${overall.tier}（近 ${Math.min(5, (this.practiceHistory || []).filter(h => (h?.wpm || 0) > 0).length)} 篇均速 ${overall.avgWpm} 字/分，历史最高 ${overall.bestWpm} 字/分）`
+					: `已进入「${meta.tier}」阶段，继续积累几篇后将自动生成近期趋势对比。`,
+			};
+		},
+
 		getStreakDays() {
 			const days = new Set();
 			for (const h of this.practiceHistory || []) {
@@ -1800,6 +2010,9 @@ function WubiApp() {
 				if (json && json.data) {
 					this.mergeSyncPayload(json.data);
 					this.progress = Math.min(Number(this.progressMap[this.currentArticleId]) || 0, this.target.length);
+					if (this.isArticleFinished() && (this.completedMap[this.currentArticleId]?.count || 0) > 0) {
+						this.sessionCompletedRecorded = true;
+					}
 					this.scheduleMoveInputBox();
 				}
 				this.syncStatus = "synced";
