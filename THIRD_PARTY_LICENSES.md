@@ -6,7 +6,7 @@ This repository is a modified derivative work distributed under the **GNU Genera
 - **Upstream Repository**: https://github.com/wongsingfo/86wubi
 - **Original License**: MIT License (preserved verbatim at [`LICENSES/MIT-86wubi.txt`](LICENSES/MIT-86wubi.txt))
 - **Copyright**: Copyright (c) 2021 Chengke
-- **Scope**: Original HTML/CSS/JS application, `data/dict1.txt`, `data/dict2.txt`, `data/text.txt`, `data/text02.txt`, `scripts/run_server.py`, and pre-cached decomposition GIFs under `cache/` (sourced from `wb86.com` and `52wubi.com` per upstream README).
+- **Scope**: Base HTML/CSS/JS application skeleton, `data/text.txt`, `data/text02.txt`, and pre-cached decomposition GIFs under `cache/` (sourced from `wb86.com` and `52wubi.com` per upstream README).
 - **Relicensing Note**: Under the MIT License terms, this modified combined work is conveyed under GPL-3.0 while retaining the original MIT copyright and permission notice.
 
 ## 2. High/Mid/Tail 500 Frequency Character Sets (`wubi-data.js` -> `top500`, `mid500`, `tail500`)

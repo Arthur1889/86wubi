@@ -399,14 +399,6 @@
 				@click.stop
 			>
 				<div class="inputbox-main">
-					<!-- 跟随模式时将词组提示放在输入框上方，避免系统候选框遮挡 -->
-					<div class="phrase-hint-card follow-phrase-top" x-show="inputDockMode === 'follow' && showPhraseHint && getActivePhrase()">
-						<span class="phrase-pill">词组连打</span>
-						<strong class="phrase-word" x-text="getActivePhrase()?.text || ''"></strong>
-						<code class="phrase-code" x-text="(getActivePhrase()?.code || '').toUpperCase()"></code>
-						<span class="phrase-step" x-text="getActivePhraseProgressText(getActivePhrase())"></span>
-					</div>
-
 					<!-- 系统输入法输入框 -->
 					<input
 						x-show="inputMode === 'ime'"
@@ -454,7 +446,7 @@
 						<div class="inline-error" style="margin-top: 4px; font-size: 11.5px;" x-show="inputDockMode !== 'top' && directError" x-text="directError"></div>
 					</div>
 
-					<div class="phrase-hint-card" x-show="inputDockMode === 'dock_top' && showPhraseHint && getActivePhrase()">
+					<div class="phrase-hint-card inputbox-phrase" x-show="inputDockMode !== 'top' && showPhraseHint && getActivePhrase()">
 						<span class="phrase-pill">词组连打</span>
 						<strong class="phrase-word" x-text="getActivePhrase()?.text || ''"></strong>
 						<code class="phrase-code" x-text="(getActivePhrase()?.code || '').toUpperCase()"></code>
@@ -608,44 +600,6 @@
 				<span>待巩固错题：<strong x-text="radicalMistakes.length"></strong></span>
 			</div>
 		</div>
-
-		<!-- 25 键交互式字根键盘总图 -->
-		<div class="panel" x-show="showKeyboardMap">
-			<div class="wubi-kb">
-				<template x-for="(row, rIdx) in qwertyRows" :key="rIdx">
-					<div class="kb-row" :class="`row-${rIdx + 1}`">
-						<template x-for="letter in row" :key="letter">
-							<div
-								class="kb-key"
-								:class="[
-									getKeyInfo(letter) ? `zone-${getKeyInfo(letter).zone}` : 'kb-disabled',
-									highlightKey === letter ? 'kb-target' : '',
-									wrongKey === letter ? 'kb-wrong' : ''
-								]"
-								:title="getKeyInfo(letter) ? `${getKeyInfo(letter).pos} ${letter.toUpperCase()} (${getKeyInfo(letter).keyName})：${getKeyInfo(letter).mnemonic}` : 'Z 键：在 Rime 五笔86 中用于拼音反查'"
-								@click="if (getKeyInfo(letter)) submitRadicalGuess(letter)"
-							>
-								<div class="kb-head">
-									<span class="kb-letter" x-text="letter.toUpperCase()"></span>
-									<span class="kb-l1" x-text="getKeyInfo(letter) ? `${getKeyInfo(letter).keyName}·${getKeyInfo(letter).level1}` : '反查'"></span>
-								</div>
-								<div class="kb-rads" x-text="getKeyInfo(letter) ? getKeyInfo(letter).radicals.map(r => r.glyph).join(' ') : '拼音反查 (z)'"></div>
-								<div class="kb-pos" x-text="getKeyInfo(letter) ? getKeyInfo(letter).pos : ''"></div>
-							</div>
-						</template>
-					</div>
-				</template>
-			</div>
-
-			<div class="kb-legend">
-				<span>一区·横 (GFDSA)</span>
-				<span>二区·竖 (HJKLM)</span>
-				<span>三区·撇 (TREWQ)</span>
-				<span>四区·捺 (YUIOP)</span>
-				<span>五区·折 (NBVCX)</span>
-				<span>点击键位也可作答</span>
-			</div>
-		</div>
 	</div>
 
 	<!-- ==================== 模式三：字根与拆字查询 ==================== -->
@@ -784,63 +738,74 @@
 				</div>
 			</div>
 		</template>
+	</div>
 
-		<!-- 25 键字根速查总图 + 选中键位详情 -->
-		<div class="panel">
-			<div class="sub-head">
-				<span>25 键字根速查总图（点击任意键位查看全部字根与常见例字）</span>
-			</div>
+	<!-- 共用 25 键字根总图（字根练习与拆字查询共用） -->
+	<div class="panel" x-show="(mode === 'radical' && showKeyboardMap) || mode === 'lookup'">
+		<div class="sub-head" x-show="mode === 'lookup'">
+			<span>25 键字根速查总图（点击任意键位查看全部字根与常见例字）</span>
+		</div>
 
-			<div class="wubi-kb">
-				<template x-for="(row, rIdx) in qwertyRows" :key="rIdx">
-					<div class="kb-row" :class="`row-${rIdx + 1}`">
-						<template x-for="letter in row" :key="letter">
-							<div
-								class="kb-key"
-								:class="[
-									getKeyInfo(letter) ? `zone-${getKeyInfo(letter).zone}` : 'kb-disabled',
-									selectedLookupKey === letter ? 'kb-target' : ''
-								]"
-								@click="if (getKeyInfo(letter)) selectLookupKey(letter)"
-							>
-								<div class="kb-head">
-									<span class="kb-letter" x-text="letter.toUpperCase()"></span>
-									<span class="kb-l1" x-text="getKeyInfo(letter) ? `${getKeyInfo(letter).keyName}·${getKeyInfo(letter).level1}` : '反查'"></span>
-								</div>
-								<div class="kb-rads" x-text="getKeyInfo(letter) ? getKeyInfo(letter).radicals.map(r => r.glyph).join(' ') : '拼音反查 (z)'"></div>
-								<div class="kb-pos" x-text="getKeyInfo(letter) ? getKeyInfo(letter).pos : ''"></div>
+		<div class="wubi-kb">
+			<template x-for="(row, rIdx) in qwertyRows" :key="rIdx">
+				<div class="kb-row" :class="`row-${rIdx + 1}`">
+					<template x-for="letter in row" :key="letter">
+						<div
+							class="kb-key"
+							:class="[
+								getKeyInfo(letter) ? `zone-${getKeyInfo(letter).zone}` : 'kb-disabled',
+								(mode === 'radical' ? highlightKey === letter : selectedLookupKey === letter) ? 'kb-target' : '',
+								mode === 'radical' && wrongKey === letter ? 'kb-wrong' : ''
+							]"
+							:title="getKeyInfo(letter) ? `${getKeyInfo(letter).pos} ${letter.toUpperCase()} (${getKeyInfo(letter).keyName})：${getKeyInfo(letter).mnemonic}` : 'Z 键：在 Rime 五笔86 中用于拼音反查'"
+							@click="if (getKeyInfo(letter)) { mode === 'radical' ? submitRadicalGuess(letter) : selectLookupKey(letter); }"
+						>
+							<div class="kb-head">
+								<span class="kb-letter" x-text="letter.toUpperCase()"></span>
+								<span class="kb-l1" x-text="getKeyInfo(letter) ? `${getKeyInfo(letter).keyName}·${getKeyInfo(letter).level1}` : '反查'"></span>
 							</div>
-						</template>
-					</div>
-				</template>
-			</div>
-
-			<div class="lookup-selected-detail" x-show="getKeyInfo(selectedLookupKey)">
-				<div class="lookup-key-top">
-					<div>
-						<strong style="font-size: 1.05rem;" x-text="`${selectedLookupKey.toUpperCase()} 键（${getKeyInfo(selectedLookupKey)?.pos} ${getKeyInfo(selectedLookupKey)?.zoneName} · 键名「${getKeyInfo(selectedLookupKey)?.keyName}」 · 一级简码「${getKeyInfo(selectedLookupKey)?.level1}」）`"></strong>
-						<div class="lookup-mnemonic" style="margin-top: 4px;">口诀：<strong x-text="getKeyInfo(selectedLookupKey)?.mnemonic"></strong></div>
-					</div>
-					<button type="button" class="btn-compact btn-primary" @click="practiceZoneFromLookup(getKeyInfo(selectedLookupKey)?.zone)">练该区字根 →</button>
-				</div>
-				<div class="lookup-rad-list" style="margin-top: 8px;">
-					<template x-for="r in (getKeyInfo(selectedLookupKey)?.radicals || [])" :key="r.glyph">
-						<span class="lookup-rad-pill">
-							<strong x-text="r.glyph"></strong>
-							<span x-text="r.label"></span>
-						</span>
+							<div class="kb-rads" x-text="getKeyInfo(letter) ? getKeyInfo(letter).radicals.map(r => r.glyph).join(' ') : '拼音反查 (z)'"></div>
+							<div class="kb-pos" x-text="getKeyInfo(letter) ? getKeyInfo(letter).pos : ''"></div>
+						</div>
 					</template>
 				</div>
-				<div class="lookup-samples" style="margin-top: 10px;">
-					<span class="lookup-muted">首码为 <strong x-text="selectedLookupKey.toUpperCase()"></strong> 的常见例字（点击查看拆字）：</span>
-					<div class="phrase-chip-grid" style="margin-top: 6px;">
-						<template x-for="s in getLookupKeySamples(selectedLookupKey)" :key="s.ch">
-							<button type="button" class="phrase-chip" @click="lookupQuery = s.ch">
-								<span class="chip-word" x-text="s.ch"></span>
-								<span class="chip-code" x-text="s.code.toUpperCase()"></span>
-							</button>
-						</template>
-					</div>
+			</template>
+		</div>
+
+		<div class="kb-legend" x-show="mode === 'radical'">
+			<span>一区·横 (GFDSA)</span>
+			<span>二区·竖 (HJKLM)</span>
+			<span>三区·撇 (TREWQ)</span>
+			<span>四区·捺 (YUIOP)</span>
+			<span>五区·折 (NBVCX)</span>
+			<span>点击键位也可作答</span>
+		</div>
+
+		<div class="lookup-selected-detail" x-show="mode === 'lookup' && getKeyInfo(selectedLookupKey)">
+			<div class="lookup-key-top">
+				<div>
+					<strong style="font-size: 1.05rem;" x-text="`${selectedLookupKey.toUpperCase()} 键（${getKeyInfo(selectedLookupKey)?.pos} ${getKeyInfo(selectedLookupKey)?.zoneName} · 键名「${getKeyInfo(selectedLookupKey)?.keyName}」 · 一级简码「${getKeyInfo(selectedLookupKey)?.level1}」）`"></strong>
+					<div class="lookup-mnemonic" style="margin-top: 4px;">口诀：<strong x-text="getKeyInfo(selectedLookupKey)?.mnemonic"></strong></div>
+				</div>
+				<button type="button" class="btn-compact btn-primary" @click="practiceZoneFromLookup(getKeyInfo(selectedLookupKey)?.zone)">练该区字根 →</button>
+			</div>
+			<div class="lookup-rad-list" style="margin-top: 8px;">
+				<template x-for="r in (getKeyInfo(selectedLookupKey)?.radicals || [])" :key="r.glyph">
+					<span class="lookup-rad-pill">
+						<strong x-text="r.glyph"></strong>
+						<span x-text="r.label"></span>
+					</span>
+				</template>
+			</div>
+			<div class="lookup-samples" style="margin-top: 10px;">
+				<span class="lookup-muted">首码为 <strong x-text="selectedLookupKey.toUpperCase()"></strong> 的常见例字（点击查看拆字）：</span>
+				<div class="phrase-chip-grid" style="margin-top: 6px;">
+					<template x-for="s in getLookupKeySamples(selectedLookupKey)" :key="s.ch">
+						<button type="button" class="phrase-chip" @click="lookupQuery = s.ch">
+							<span class="chip-word" x-text="s.ch"></span>
+							<span class="chip-code" x-text="s.code.toUpperCase()"></span>
+						</button>
+					</template>
 				</div>
 			</div>
 		</div>

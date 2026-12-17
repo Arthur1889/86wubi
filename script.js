@@ -76,6 +76,10 @@ function WubiApp() {
 		}
 	}
 
+	function saveJson(key, val) {
+		localStorage.setItem(key, JSON.stringify(val));
+	}
+
 	function buildCharRankMap() {
 		const rankMap = new Map();
 		let rank = 1;
@@ -930,14 +934,6 @@ function WubiApp() {
 			return this.target[this.progress] || "";
 		},
 
-		getTargetDone() {
-			return this.target.substring(0, this.progress);
-		},
-
-		getTargetTodo() {
-			return this.target.substring(this.progress);
-		},
-
 		getProgressPercent() {
 			if (!this.target.length) return 100;
 			return Math.min(100, Math.round((this.progress / this.target.length) * 100));
@@ -1348,31 +1344,22 @@ function WubiApp() {
 			this.$nextTick(() => this.focusArticleInput());
 		},
 
-		togglePhraseList() {
-			this.showPhraseList = !this.showPhraseList;
-			if (this.showPhraseList) this.showStatsPanel = false;
+		toggleDrawer(prop) {
+			const next = !this[prop];
+			if (next) {
+				if (prop !== "showStatsPanel") this.showStatsPanel = false;
+				if (prop !== "showPhraseList") this.showPhraseList = false;
+				if (prop !== "showFusionPanel") this.showFusionPanel = false;
+				if (prop !== "showEditor" && prop !== "showPhraseList") this.showEditor = false;
+				if (prop === "showFusionPanel") this.fusionError = "";
+			}
+			this[prop] = next;
 			this.$nextTick(() => this.triggerMoveInputBox());
 		},
 
-		toggleFusionPanel() {
-			this.showFusionPanel = !this.showFusionPanel;
-			if (this.showFusionPanel) {
-				this.showEditor = false;
-				this.showStatsPanel = false;
-				this.fusionError = "";
-			}
-			this.$nextTick(() => this.triggerMoveInputBox());
-		},
-
-		toggleStatsPanel() {
-			this.showStatsPanel = !this.showStatsPanel;
-			if (this.showStatsPanel) {
-				this.showFusionPanel = false;
-				this.showEditor = false;
-				this.showPhraseList = false;
-			}
-			this.$nextTick(() => this.triggerMoveInputBox());
-		},
+		togglePhraseList() { this.toggleDrawer("showPhraseList"); },
+		toggleFusionPanel() { this.toggleDrawer("showFusionPanel"); },
+		toggleStatsPanel() { this.toggleDrawer("showStatsPanel"); },
 
 		selectAllFusionGroups(selected) {
 			this.fusionSelectedGroupIds = selected ? this.highFreqGroups.map(g => g.id) : [];
@@ -1456,7 +1443,7 @@ function WubiApp() {
 			const title = `生疏字词特训（${pool.slice(0, 4).join("·")}${pool.length > 4 ? "等" : ""}）`;
 			const body = `${title}\n\n${paras.join("\n\n")}`;
 			this.showStatsPanel = false;
-			this.saveGeneratedFusionArticle(title, body);
+			this.saveGeneratedFusionArticle(title, body, "生疏特训", "custom_weak_drill");
 		},
 
 		buildWeavingSentence(batch, idx) {
@@ -1549,22 +1536,28 @@ function WubiApp() {
 			return paragraphs;
 		},
 
-		saveGeneratedFusionArticle(title, body) {
-			const newId = `custom_hf_${Date.now()}`;
-			this.customArticles.push({
-				id: newId,
-				title,
-				category: "高频融合",
-				text: body,
-			});
-			this.currentArticleId = newId;
-			this.progressMap[newId] = 0;
-			localStorage.setItem("wubi_custom_articles_v1", JSON.stringify(this.customArticles));
-			localStorage.setItem("wubi_progress_v1", JSON.stringify(this.progressMap));
+		upsertCustomArticle(articleObj, { switchMode = false } = {}) {
+			const idx = this.customArticles.findIndex(a => a.id === articleObj.id);
+			if (idx >= 0) {
+				this.customArticles.splice(idx, 1, { ...this.customArticles[idx], ...articleObj });
+			} else {
+				this.customArticles.push(articleObj);
+			}
+			this.currentArticleId = articleObj.id;
+			this.progressMap[articleObj.id] = 0;
+			saveJson("wubi_custom_articles_v1", this.customArticles);
+			saveJson("wubi_progress_v1", this.progressMap);
 			this.showFusionPanel = false;
+			this.showEditor = false;
 			this.fusionError = "";
 			this.touchLocalState(true);
-			this.loadArticle(newId);
+			if (switchMode) this.setMode("article");
+			this.loadArticle(articleObj.id);
+		},
+
+		saveGeneratedFusionArticle(title, body, category = "高频融合", fixedId = "") {
+			const id = fixedId || `custom_hf_${Date.now()}`;
+			this.upsertCustomArticle({ id, title, category, text: body });
 		},
 
 		generateFusionArticle() {
@@ -1644,33 +1637,9 @@ function WubiApp() {
 			this.editorError = "";
 			const cleanTitle = (this.editorTitle || "").trim() || `自定义文章 ${this.customArticles.length + 1}`;
 
-			if (!this.editorIsNew && this.isCustomCurrent()) {
-				const idx = this.customArticles.findIndex(a => a.id === this.currentArticleId);
-				if (idx > -1) {
-					this.customArticles[idx] = {
-						...this.customArticles[idx],
-						title: cleanTitle,
-						text: cleanText
-					};
-					this.progressMap[this.currentArticleId] = 0;
-				}
-			} else {
-				const newId = `custom_${Date.now()}`;
-				this.customArticles.push({
-					id: newId,
-					title: cleanTitle,
-					category: "自定义文章",
-					text: cleanText
-				});
-				this.currentArticleId = newId;
-				this.progressMap[newId] = 0;
-			}
-
-			localStorage.setItem("wubi_custom_articles_v1", JSON.stringify(this.customArticles));
-			localStorage.setItem("wubi_progress_v1", JSON.stringify(this.progressMap));
-			this.showEditor = false;
-			this.touchLocalState(true);
-			this.loadArticle(this.currentArticleId);
+			const editingCurrent = !this.editorIsNew && this.isCustomCurrent();
+			const id = editingCurrent ? this.currentArticleId : `custom_${Date.now()}`;
+			this.upsertCustomArticle({ id, title: cleanTitle, category: "自定义文章", text: cleanText });
 		},
 
 		deleteCurrentCustomArticle() {
@@ -2844,19 +2813,7 @@ function WubiApp() {
 			const bodyText = `简码强化 · ${label}\n\n${lines.join("\n")}\n\n${drillSentences.join("").replace(/，$/, "。")}`;
 			const id = level === 1 ? "custom_brief_l1" : "custom_brief_l2";
 			const title = `简码特训 · ${label}`;
-			const existingIdx = this.customArticles.findIndex(a => a.id === id);
-			const articleObj = { id, title, category: "简码特训", text: bodyText };
-			if (existingIdx >= 0) {
-				this.customArticles.splice(existingIdx, 1, articleObj);
-			} else {
-				this.customArticles.push(articleObj);
-			}
-			this.progressMap[id] = 0;
-			localStorage.setItem("wubi_custom_articles_v1", JSON.stringify(this.customArticles));
-			localStorage.setItem("wubi_progress_v1", JSON.stringify(this.progressMap));
-			this.touchLocalState(true);
-			this.setMode("article");
-			this.loadArticle(id);
+			this.upsertCustomArticle({ id, title, category: "简码特训", text: bodyText }, { switchMode: true });
 		}
 	};
 }

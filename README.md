@@ -12,10 +12,10 @@
 ├── wubi-data.js               # 离线编译数据集（25 篇文章、20,913 单字编码、4,466 GIF 索引）
 ├── alpinejs-3.12.2.js         # 前端响应式框架（离线内置）
 ├── cache/                     # 4,466 张汉字五笔拆字动态 GIF 图
-├── data/                      # 原始文本语料与参考字表（text.txt / text02.txt / dict1.txt / dict2.txt）
+├── data/                      # 原始文章语料（text.txt / text02.txt）
 ├── scripts/
 │   ├── build_data.py          # 从 Rime 词典与 data/ 生成 wubi-data.js
-│   ├── run_server.py          # 带本地缓存回退的轻量 HTTP 测试服务（默认端口 8000）
+│   ├── run_server.py          # 轻量本地 HTTP 服务（默认端口 18767）
 │   ├── auto_sync.py           # Mac 按需/提交后同步推送至 homeserver 与 GitHub
 │   └── homeserver_sync.py     # homeserver 24×7 同步守护进程（热更新 www/ 与双向同步 GitHub）
 ├── deploy/                    # homeserver Docker Compose、nginx 反代、SQLite 同步 API、systemd 配置
