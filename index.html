@@ -4,6 +4,7 @@
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>86 五笔拆字与字根练习</title>
+	<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d9488'/%3E%3Ctext x='50%25' y='56%25' text-anchor='middle' dominant-baseline='middle' font-family='sans-serif' font-weight='700' font-size='30' fill='white'%3E86%3C/text%3E%3C/svg%3E">
 	<link rel="stylesheet" href="style.css">
 	<script src="wubi-data.js"></script>
 	<script src="script.js"></script>
@@ -139,10 +140,11 @@
 			</div>
 			<div class="phrase-chip-grid" x-show="getTopWeakTokens(24).length > 0">
 				<template x-for="w in getTopWeakTokens(24)" :key="w.token">
-					<span class="phrase-chip" style="cursor: default;">
+					<span class="phrase-chip weak-chip" title="点击查看拆字详情" @click="openLookupFor(w.token)">
 						<span class="chip-word" x-text="w.token"></span>
 						<span class="chip-code" x-text="w.code || '--'"></span>
 						<span class="chip-cnt" x-text="`×${w.count}`"></span>
+						<button type="button" class="chip-dismiss" title="已掌握，移除记录" @click.stop="dismissWeakToken(w.token)">×</button>
 					</span>
 				</template>
 			</div>
@@ -232,6 +234,7 @@
 					<div class="progress-fill" :style="`width: ${getProgressPercent()}%`"></div>
 				</div>
 				<span>速度：<strong x-text="wpm > 0 ? `${wpm} 字/分` : '--'"></strong> <span class="pause-pill" x-show="isTypingPaused">⏸ 已暂停</span></span>
+				<span>准确率：<strong x-text="getSessionAccuracy() !== null ? `${getSessionAccuracy()}%` : '--'"></strong></span>
 				<span>整词：<strong x-text="`${sessionPhrasesTyped} 词`"></strong></span>
 				<span x-show="inputMode === 'builtin' || sessionKeystrokes > 0">击键：<strong x-text="getSessionKeyRate()"></strong></span>
 				<span x-show="inputMode === 'builtin' || sessionKeystrokes > 0">码长：<strong x-text="getSessionCharLen()"></strong></span>

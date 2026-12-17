@@ -111,10 +111,32 @@ class SyncHandler(BaseHTTPRequestHandler):
 
         qs = urllib.parse.parse_qs(parsed.query)
         profile = clean_profile(qs.get("profile", ["default"])[0])
+        force_overwrite = qs.get("force", ["0"])[0] == "1"
         updated_at = int(data_obj.get("updatedAt") or int(time.time() * 1000))
         payload_str = json.dumps(data_obj, ensure_ascii=False, separators=(",", ":"))
 
         with DB_LOCK:
+            row = CONN.execute(
+                "SELECT updated_at, payload FROM profiles WHERE profile = ?",
+                (profile,),
+            ).fetchone()
+            if row and not force_overwrite and int(row[0] or 0) > updated_at:
+                try:
+                    server_data = json.loads(row[1])
+                except json.JSONDecodeError:
+                    server_data = None
+                self.send_json(
+                    HTTPStatus.OK,
+                    {
+                        "ok": False,
+                        "stale": True,
+                        "profile": profile,
+                        "serverUpdatedAt": int(row[0] or 0),
+                        "data": server_data,
+                    },
+                )
+                return
+
             CONN.execute(
                 """
                 INSERT INTO profiles (profile, updated_at, payload)

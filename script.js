@@ -172,10 +172,13 @@ function WubiApp() {
 		sessionCompletedRecorded: false,
 		wpm: 0,
 		moveTimerId: null,
+		cursorErrFlash: false,
+		cursorErrTimer: null,
 
 		// Cloud sync state (homeserver SQLite)
 		syncProfileId: localStorage.getItem("wubi_sync_profile_v1") || "default",
 		stateUpdatedAt: Number(localStorage.getItem("wubi_state_updated_at_v1") || "0"),
+		lastCloudPullMs: 0,
 		syncStatus: "idle", // 'idle' | 'syncing' | 'synced' | 'offline'
 		syncMessage: "",
 		syncTimerId: null,
@@ -286,6 +289,15 @@ function WubiApp() {
 				if (e.key === "Escape" && this.focusMode) {
 					this.focusMode = false;
 					this.$nextTick(() => this.triggerMoveInputBox());
+				}
+			});
+			document.addEventListener("visibilitychange", () => {
+				if (document.visibilityState === "visible") {
+					const now = Date.now();
+					const recentlyTyping = this.lastActiveTickMs > 0 && (now - this.lastActiveTickMs < 15000);
+					if (!recentlyTyping && now - this.lastCloudPullMs > 30000) {
+						this.pullCloudState();
+					}
 				}
 			});
 		},
@@ -844,8 +856,19 @@ function WubiApp() {
 
 		getCurrentCharClass() {
 			const active = this.getActivePhrase();
-			const base = active && this.highlightPhrases ? "char-current hf-word hf-active" : "char-current";
-			return (this.inputDockMode === "top" && !this.inputFocused) ? `${base} cursor-blurred` : base;
+			let cls = active && this.highlightPhrases ? "char-current hf-word hf-active" : "char-current";
+			if (this.inputDockMode === "top" && !this.inputFocused) cls += " cursor-blurred";
+			if (this.cursorErrFlash) cls += " char-err";
+			return cls;
+		},
+
+		flashCursorError() {
+			this.cursorErrFlash = true;
+			if (this.cursorErrTimer) clearTimeout(this.cursorErrTimer);
+			this.cursorErrTimer = setTimeout(() => {
+				this.cursorErrFlash = false;
+				this.cursorErrTimer = null;
+			}, 260);
 		},
 
 		getCurrentCharTitle() {
@@ -1054,21 +1077,45 @@ function WubiApp() {
 			this.touchLocalState();
 		},
 
+		decayWeakTarget(pos) {
+			const ch = this.target[pos];
+			if (!this.isCjk(ch)) return;
+			const phrase = this.charPhraseMap[pos];
+			const token = phrase && phrase.text ? phrase.text : ch;
+			let changed = false;
+			for (const candidate of [token, ch]) {
+				const rec = this.weakCharsMap[candidate];
+				if (rec && rec.count > 0) {
+					const nextCount = rec.count - 1;
+					if (nextCount <= 0) {
+						delete this.weakCharsMap[candidate];
+					} else {
+						this.weakCharsMap[candidate] = { ...rec, count: nextCount };
+					}
+					changed = true;
+				}
+			}
+			if (changed) {
+				localStorage.setItem("wubi_weak_chars_v1", JSON.stringify(this.weakCharsMap));
+				this.touchLocalState();
+			}
+		},
+
 		applyTypedText(str) {
 			if (this.isArticleFinished()) return "";
 			const now = Date.now();
-			if (this.lastCharEnterMs > 0 && this.isCjk(this.getCurrentChar())) {
-				const waitMs = now - this.lastCharEnterMs;
-				if (waitMs >= HESITATE_MIN_MS && waitMs <= HESITATE_MAX_MS) {
-					this.recordWeakTarget(this.progress, "hesitate");
-				}
+			const waitMs = this.lastCharEnterMs > 0 ? (now - this.lastCharEnterMs) : 0;
+			if (waitMs >= HESITATE_MIN_MS && waitMs <= HESITATE_MAX_MS && this.isCjk(this.getCurrentChar())) {
+				this.recordWeakTarget(this.progress, "hesitate");
 			}
 
 			let unmatched = "";
 			let matchedNow = 0;
+			const matchedPositions = [];
 			for (let i = 0; i < str.length; i++) {
 				const ch = str[i];
 				if (this.progress < this.target.length && this.target[this.progress] === ch) {
+					matchedPositions.push(this.progress);
 					this.progress += 1;
 					matchedNow += 1;
 					this.advanceSkippable();
@@ -1076,6 +1123,14 @@ function WubiApp() {
 					unmatched += ch;
 					this.sessionWrongCount += 1;
 					this.recordWeakTarget(this.progress, "error");
+				}
+			}
+
+			if (unmatched.length > 0) {
+				this.flashCursorError();
+			} else if (matchedNow > 0 && (this.currentArticleId === "custom_weak_drill" || (waitMs > 0 && waitMs < 1800))) {
+				for (const mPos of matchedPositions) {
+					this.decayWeakTarget(mPos, this.currentArticleId === "custom_weak_drill" ? "drill" : "fluent");
 				}
 			}
 
@@ -1123,6 +1178,7 @@ function WubiApp() {
 
 		onCompositionStart() {
 			this.isComposing = true;
+			this.recordTypingActivity(Date.now());
 			this.scheduleMoveInputBox();
 		},
 
@@ -1130,6 +1186,9 @@ function WubiApp() {
 			if (e.key === "Backspace") {
 				this.sessionBackspaces += 1;
 				return;
+			}
+			if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key && (e.key.length === 1 || e.key === "Process")) {
+				this.recordTypingActivity(Date.now());
 			}
 			if (!this.isComposing && e.key && e.key !== "Tab" && e.key !== "Escape") {
 				this.moveInputBox();
@@ -1143,6 +1202,7 @@ function WubiApp() {
 				this.directError = "无此候选";
 				this.sessionWrongCount += 1;
 				this.recordWeakTarget(this.progress, "error");
+				this.flashCursorError();
 				this.directBuffer = "";
 				this.scheduleMoveInputBox();
 				return;
@@ -1640,6 +1700,14 @@ function WubiApp() {
 				.slice(0, limit);
 		},
 
+		dismissWeakToken(token) {
+			if (!token || !this.weakCharsMap[token]) return;
+			delete this.weakCharsMap[token];
+			this.sessionWeakList = this.sessionWeakList.filter(t => t !== token);
+			localStorage.setItem("wubi_weak_chars_v1", JSON.stringify(this.weakCharsMap));
+			this.touchLocalState(true);
+		},
+
 		clearWeakChars() {
 			this.weakCharsMap = {};
 			this.sessionWeakList = [];
@@ -1978,6 +2046,31 @@ function WubiApp() {
 
 			this.stateUpdatedAt = Math.max(this.stateUpdatedAt || 0, Number(remote.updatedAt || 0));
 			localStorage.setItem("wubi_state_updated_at_v1", String(this.stateUpdatedAt));
+
+			if (remote.prefs && typeof remote.prefs === "object" && remoteNewer) {
+				const p = remote.prefs;
+				if (typeof p.darkMode === "boolean") {
+					this.darkMode = p.darkMode;
+					localStorage.setItem("wubi_dark", this.darkMode ? "1" : "0");
+					this.applyDarkClass();
+				}
+				if (typeof p.fontSize === "string" && ["sm", "md", "lg"].includes(p.fontSize)) {
+					this.fontSize = p.fontSize;
+					localStorage.setItem("wubi_font_size", this.fontSize);
+				}
+				if (p.inputMode === "ime" || p.inputMode === "builtin") {
+					this.inputMode = p.inputMode;
+					localStorage.setItem("wubi_input_mode", this.inputMode);
+				}
+				if (["top", "dock_top", "follow"].includes(p.inputDockMode)) {
+					this.inputDockMode = p.inputDockMode;
+					localStorage.setItem("wubi_input_dock", this.inputDockMode);
+				}
+				if (typeof p.showArticleKb === "boolean") {
+					this.showArticleKb = p.showArticleKb;
+					localStorage.setItem("wubi_show_article_kb", this.showArticleKb ? "1" : "0");
+				}
+			}
 			return true;
 		},
 
@@ -1998,6 +2091,7 @@ function WubiApp() {
 		async pullCloudState() {
 			if (typeof fetch !== "function") return;
 			this.syncStatus = "syncing";
+			this.lastCloudPullMs = Date.now();
 			try {
 				const prof = encodeURIComponent((this.syncProfileId || "default").trim() || "default");
 				const resp = await fetch(`/api/state?profile=${prof}`, { cache: "no-store" });
@@ -2023,7 +2117,7 @@ function WubiApp() {
 			}
 		},
 
-		async pushCloudState() {
+		async pushCloudState(allowConflictRetry = true) {
 			if (typeof fetch !== "function") return;
 			this.syncStatus = "syncing";
 			try {
@@ -2036,6 +2130,14 @@ function WubiApp() {
 				if (!resp.ok) {
 					this.syncStatus = "offline";
 					this.syncMessage = "当前为本地离线存储模式";
+					return;
+				}
+				const json = await resp.json();
+				if (json && json.stale && json.data && allowConflictRetry) {
+					this.mergeSyncPayload(json.data);
+					this.stateUpdatedAt = Math.max(Date.now(), Number(json.serverUpdatedAt || 0) + 1);
+					localStorage.setItem("wubi_state_updated_at_v1", String(this.stateUpdatedAt));
+					await this.pushCloudState(false);
 					return;
 				}
 				this.syncStatus = "synced";

@@ -816,13 +816,13 @@ ARTICLES = [
         "id": "bingdeng",
         "title": "冰灯（原版经典）",
         "category": "综合文章",
-        "text": read_text("text.txt"),
+        "text": read_text("data/text.txt"),
     },
     {
         "id": "zaocha",
         "title": "浅谈广州早茶文化",
         "category": "综合文章",
-        "text": read_text("text02.txt"),
+        "text": read_text("data/text02.txt"),
     },
     {
         "id": "jianma",

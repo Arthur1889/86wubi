@@ -1302,9 +1302,10 @@ if __name__ == '__main__':
     parser.add_argument('--bind', '-b', metavar='ADDRESS',
                         help='Specify alternate bind address '
                              '[default: all interfaces]')
-    parser.add_argument('--directory', '-d', default=os.getcwd(),
+    parser.add_argument('--directory', '-d',
+                        default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                         help='Specify alternative directory '
-                        '[default:current directory]')
+                        '[default:repository root]')
     parser.add_argument('port', action='store',
                         default=8000, type=int,
                         nargs='?',
