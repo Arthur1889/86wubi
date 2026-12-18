@@ -4,14 +4,104 @@ import { ZONE_NAMES } from "../constants.js";
 import { getCharStandardCodes, getPhraseCode } from "../engine/codec.js";
 import { formatDateKey } from "../utils/shuffle.js";
 
+export const TYPING_LEVEL_TIERS = [
+	{
+		level: 1,
+		shortTitle: "字根初识",
+		tier: "Lv.1 · 字根初识",
+		minWpm: 1,
+		maxWpm: 19,
+		nextTarget: 20,
+		speedRange: "1 – 19 字/分",
+		focus: "熟悉 25 键字根区位与一级简码，开始边拆边打",
+		benchmark: "准确率 ≥ 90% · 熟记一/二级简码",
+	},
+	{
+		level: 2,
+		shortTitle: "拆字进阶",
+		tier: "Lv.2 · 拆字进阶",
+		minWpm: 20,
+		maxWpm: 39,
+		nextTarget: 40,
+		speedRange: "20 – 39 字/分",
+		focus: "常见字脱离提示稳定拆解，形成键位条件反射",
+		benchmark: "准确率 ≥ 93% · 逐步二字词连打",
+	},
+	{
+		level: 3,
+		shortTitle: "熟练盲打",
+		tier: "Lv.3 · 熟练盲打",
+		minWpm: 40,
+		maxWpm: 59,
+		nextTarget: 60,
+		speedRange: "40 – 59 字/分",
+		focus: "日常沟通流畅盲打，可跟上常规思考输入节奏",
+		benchmark: "准确率 ≥ 95% · 整词 ≥ 45% · 码长 < 2.8",
+	},
+	{
+		level: 4,
+		shortTitle: "高效高手",
+		tier: "Lv.4 · 高效高手",
+		minWpm: 60,
+		maxWpm: 84,
+		nextTarget: 85,
+		speedRange: "60 – 84 字/分",
+		focus: "整词连打与简码高度自动化，几乎无思索停顿",
+		benchmark: "准确率 ≥ 97% · 击键 3.5+ · 码长 ≤ 2.4",
+	},
+	{
+		level: 5,
+		shortTitle: "极速大师",
+		tier: "Lv.5 · 极速大师",
+		minWpm: 85,
+		maxWpm: null,
+		nextTarget: 100,
+		speedRange: "85+ 字/分",
+		focus: "高强度跟打与高速文本录入游刃有余、节奏稳定",
+		benchmark: "准确率 ≥ 98% · 击键 4.5+ · 高效简码整词",
+	},
+];
+
 export function getTypingLevelMeta(wpmVal) {
 	const w = Number(wpmVal) || 0;
 	if (w <= 0) return { level: 0, tier: "待测水平", nextTarget: 20, progress: 0 };
-	if (w < 20) return { level: 1, tier: "Lv.1 · 字根初识", nextTarget: 20, progress: Math.max(10, Math.round((w / 20) * 100)) };
-	if (w < 40) return { level: 2, tier: "Lv.2 · 拆字进阶", nextTarget: 40, progress: Math.round(((w - 20) / 20) * 100) };
-	if (w < 60) return { level: 3, tier: "Lv.3 · 熟练盲打", nextTarget: 60, progress: Math.round(((w - 40) / 20) * 100) };
-	if (w < 85) return { level: 4, tier: "Lv.4 · 高效高手", nextTarget: 85, progress: Math.round(((w - 60) / 25) * 100) };
-	return { level: 5, tier: "Lv.5 · 极速大师", nextTarget: 100, progress: 100 };
+	const match = TYPING_LEVEL_TIERS.find(t => t.maxWpm === null || w <= t.maxWpm) || TYPING_LEVEL_TIERS[TYPING_LEVEL_TIERS.length - 1];
+	const floor = match.level === 1 ? 0 : match.minWpm;
+	const progress = match.level === 5
+		? 100
+		: match.level === 1
+			? Math.max(10, Math.round((w / 20) * 100))
+			: Math.round(((w - floor) / (match.nextTarget - floor)) * 100);
+	return {
+		level: match.level,
+		tier: match.tier,
+		nextTarget: match.nextTarget,
+		progress,
+	};
+}
+
+export function getLevelStatusLabel(tierLevel, activeLevel) {
+	const cur = Number(activeLevel) || 0;
+	if (cur <= 0) return tierLevel === 1 ? "起步档" : "待冲击";
+	if (tierLevel === cur) return "当前段位";
+	if (tierLevel < cur) return "已达标";
+	if (tierLevel === cur + 1) return "下一目标";
+	return "待解锁";
+}
+
+/** Build level-reference card view models annotated against `activeLevel`. */
+export function buildLevelRefCards(activeLevel) {
+	const cur = Number(activeLevel) || 0;
+	return TYPING_LEVEL_TIERS.map(item => ({
+		...item,
+		title: `Lv.${item.level} ${item.shortTitle}`,
+		statusLabel: getLevelStatusLabel(item.level, cur),
+		stateClass: cur === item.level
+			? "current"
+			: cur > item.level
+				? "passed"
+				: (cur > 0 && cur + 1 === item.level ? "next" : ""),
+	}));
 }
 
 export function computeStreakDays(practiceHistory, completedMap, now = new Date()) {
@@ -174,6 +264,13 @@ export function createStatsMethods(data) {
 
 	return {
 		getTypingLevelMeta,
+		getTypingLevelTiers() {
+			return TYPING_LEVEL_TIERS;
+		},
+		getLevelRefCards(activeLevel) {
+			return buildLevelRefCards(activeLevel);
+		},
+		getLevelStatusLabel,
 
 		getTopWeakTokens(limit = 20) {
 			return Object.entries(this.weakCharsMap || {})

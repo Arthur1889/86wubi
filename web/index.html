@@ -91,6 +91,26 @@
 				</template>
 			</ul>
 
+			<div class="level-ref-section">
+				<div class="level-ref-head">
+					<span>打字水平等级参考（86 五笔段位标准）</span>
+					<button type="button" class="btn-inline-link" @click="showLevelRef = !showLevelRef" x-text="showLevelRef ? '收起标准' : '展开等级标准'"></button>
+				</div>
+				<div class="level-ref-grid" x-show="showLevelRef">
+					<template x-for="item in getLevelRefCards(getTypingSkillSummary().level)" :key="item.level">
+						<div class="level-ref-card" :class="item.stateClass">
+							<div class="level-ref-top">
+								<strong x-text="item.title"></strong>
+								<span class="level-ref-status" x-text="item.statusLabel"></span>
+							</div>
+							<div class="level-ref-speed" x-text="item.speedRange"></div>
+							<div class="level-ref-focus" x-text="item.focus"></div>
+							<div class="level-ref-bench" x-text="item.benchmark"></div>
+						</div>
+					</template>
+				</div>
+			</div>
+
 			<div class="skill-quick-actions" x-show="getTypingSkillSummary().weakestZone > 0 || getTypingSkillSummary().weakCount > 0">
 				<button type="button" class="btn-compact" x-show="getTypingSkillSummary().weakestZone > 0" @click="practiceZoneFromLookup(getTypingSkillSummary().weakestZone)" x-text="`强化「${getTypingSkillSummary().weakestZoneName}」字根 →`"></button>
 				<button type="button" class="btn-compact btn-accent-soft" x-show="getTypingSkillSummary().weakCount > 0" @click="generateWeakDrillFromSession(true)">生成生疏字词特训篇 →</button>
@@ -503,8 +523,21 @@
 					<div class="complete-level-head">
 						<span class="phrase-pill" x-text="getSessionAssessment().tier"></span>
 						<strong x-text="getSessionAssessment().overallLine"></strong>
+						<button type="button" class="btn-inline-link" @click="showCompleteLevelRef = !showCompleteLevelRef" x-text="showCompleteLevelRef ? '收起等级参考' : '等级参考标准'"></button>
 					</div>
 					<div class="complete-level-note" x-text="getSessionAssessment().note"></div>
+					<div class="level-ref-grid compact" x-show="showCompleteLevelRef">
+						<template x-for="item in getLevelRefCards(getSessionAssessment().level)" :key="`cmp_${item.level}`">
+							<div class="level-ref-card" :class="item.stateClass">
+								<div class="level-ref-top">
+									<strong x-text="item.title"></strong>
+									<span class="level-ref-status" x-text="item.statusLabel"></span>
+								</div>
+								<div class="level-ref-speed" x-text="item.speedRange"></div>
+								<div class="level-ref-bench" x-text="item.benchmark"></div>
+							</div>
+						</template>
+					</div>
 				</div>
 				<div class="complete-actions">
 					<button type="button" :class="sessionCompletedRecorded ? 'btn-accent-soft' : 'btn-primary'" @click="markArticleCompleted()" x-text="sessionCompletedRecorded ? `✓ 已自动打卡记录（第 ${getCompletionRecord()?.count || 1} 次）` : '✓ 补记本次完成打卡并记录成绩'"></button>

@@ -25,9 +25,12 @@ import {
 } from "../web/src/engine/phrase-analyzer.js";
 import { computeLookupResults } from "../web/src/features/lookup.js";
 import {
+	buildLevelRefCards,
 	computeStreakDays,
 	computeTypingSkillSummary,
+	getLevelStatusLabel,
 	getTypingLevelMeta,
+	TYPING_LEVEL_TIERS,
 } from "../web/src/features/stats.js";
 import { mergeSyncPayloadIntoState } from "../web/src/store/sync.js";
 import { shuffleArray } from "../web/src/utils/shuffle.js";
@@ -120,12 +123,31 @@ test("fusion & direct-input helpers produce non-empty well-formed outputs", () =
 });
 
 test("stats: skill level tiers, streak days, and summary computation", () => {
+	assert.equal(TYPING_LEVEL_TIERS.length, 5);
 	assert.equal(getTypingLevelMeta(0).level, 0);
+	assert.equal(getTypingLevelMeta(1).level, 1);
 	assert.equal(getTypingLevelMeta(19).level, 1);
 	assert.equal(getTypingLevelMeta(20).level, 2);
+	assert.equal(getTypingLevelMeta(39).level, 2);
 	assert.equal(getTypingLevelMeta(40).level, 3);
+	assert.equal(getTypingLevelMeta(59).level, 3);
 	assert.equal(getTypingLevelMeta(60).level, 4);
+	assert.equal(getTypingLevelMeta(84).level, 4);
 	assert.equal(getTypingLevelMeta(85).level, 5);
+
+	assert.equal(getLevelStatusLabel(1, 0), "起步档");
+	assert.equal(getLevelStatusLabel(2, 0), "待冲击");
+	const lv3Cards = buildLevelRefCards(3);
+	assert.deepEqual(
+		lv3Cards.map(c => [c.level, c.statusLabel, c.stateClass]),
+		[
+			[1, "已达标", "passed"],
+			[2, "已达标", "passed"],
+			[3, "当前段位", "current"],
+			[4, "下一目标", "next"],
+			[5, "待解锁", ""],
+		],
+	);
 
 	const now = new Date("2026-12-18T10:00:00");
 	const day1 = new Date("2026-12-17T09:00:00").getTime();

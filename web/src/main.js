@@ -82,6 +82,8 @@ function createWubiApp(coreData, codesPromise) {
 		showPhraseList: false,
 		showFusionPanel: false,
 		showStatsPanel: false,
+		showLevelRef: true,
+		showCompleteLevelRef: false,
 		fusionMode: "contextual",
 		fusionSelectedGroupIds: (data.highFreqGroups || []).map(g => g.id),
 		fusionCustomWords: readStr(STORAGE_KEYS.customHfWords, ""),

@@ -137,6 +137,112 @@
 	line-height: 1.45;
 }
 
+.level-ref-section {
+	border-top: 1px dashed var(--border);
+	padding-top: 9px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.level-ref-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	font-size: 0.82rem;
+	font-weight: 600;
+	color: var(--text-muted);
+}
+
+.level-ref-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(156px, 1fr));
+	gap: 8px;
+}
+
+.level-ref-grid.compact {
+	margin-top: 6px;
+}
+
+.level-ref-card {
+	padding: 8px 10px;
+	border-radius: 8px;
+	background: var(--card-bg);
+	border: 1px solid var(--border);
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.level-ref-card.passed {
+	border-color: var(--zone3-b);
+	opacity: 0.9;
+}
+
+.level-ref-card.next {
+	border-style: dashed;
+	border-color: var(--accent);
+}
+
+.level-ref-card.current {
+	border: 1.5px solid var(--accent);
+	background: var(--accent-soft);
+}
+
+.level-ref-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px;
+	font-size: 0.82rem;
+	color: var(--text);
+}
+
+.level-ref-card.current .level-ref-top strong {
+	color: var(--accent);
+}
+
+.level-ref-status {
+	font-size: 0.7rem;
+	padding: 1px 6px;
+	border-radius: 999px;
+	background: var(--card-muted);
+	color: var(--text-muted);
+	border: 1px solid var(--border);
+	white-space: nowrap;
+}
+
+.level-ref-card.current .level-ref-status {
+	background: var(--accent);
+	color: #fff;
+	border-color: var(--accent);
+}
+
+.level-ref-card.passed .level-ref-status {
+	color: var(--done);
+	border-color: var(--zone3-b);
+}
+
+.level-ref-speed {
+	font-size: 0.84rem;
+	font-weight: 700;
+	color: var(--accent);
+}
+
+.level-ref-focus {
+	font-size: 0.75rem;
+	color: var(--text);
+	line-height: 1.4;
+}
+
+.level-ref-bench {
+	font-size: 0.72rem;
+	color: var(--text-muted);
+	line-height: 1.35;
+}
+
 .summary-grid {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
