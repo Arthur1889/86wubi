@@ -5,10 +5,11 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>86 五笔拆字与字根练习</title>
 	<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d9488'/%3E%3Ctext x='50%25' y='56%25' text-anchor='middle' dominant-baseline='middle' font-family='sans-serif' font-weight='700' font-size='30' fill='white'%3E86%3C/text%3E%3C/svg%3E">
-	<link rel="stylesheet" href="style.css">
-	<script src="wubi-data.js"></script>
-	<script src="script.js"></script>
-	<script src="alpinejs-3.12.2.js" defer></script>
+	<link rel="stylesheet" href="styles/tokens.css">
+	<link rel="stylesheet" href="styles/layout.css">
+	<link rel="stylesheet" href="styles/article.css">
+	<link rel="stylesheet" href="styles/modes.css">
+	<script type="module" src="src/main.js"></script>
 </head>
 <body :class="{ 'focus-mode': focusMode }">
 <div class="app-shell" x-data="WubiApp()" x-init="init()" @keydown.window="onRadicalKeydown($event)" x-cloak>
@@ -367,7 +368,7 @@
 							<template x-if="showDecompImg">
 								<div class="decomp-img-wrap">
 									<template x-if="hasCachedGif(getCurrentChar())">
-										<img :src="`cache/${encodeURIComponent(getCurrentChar())}.gif`" :alt="getCurrentChar()">
+										<img :src="getCharGifSrc(getCurrentChar())" :alt="getCurrentChar()">
 									</template>
 									<template x-if="!hasCachedGif(getCurrentChar())">
 										<span class="decomp-fallback" x-text="getCurrentChar()"></span>
@@ -459,7 +460,7 @@
 						<template x-if="showDecompImg">
 							<div class="decomp-img-wrap">
 								<template x-if="hasCachedGif(getCurrentChar())">
-									<img :src="`cache/${encodeURIComponent(getCurrentChar())}.gif`" :alt="getCurrentChar()">
+									<img :src="getCharGifSrc(getCurrentChar())" :alt="getCurrentChar()">
 								</template>
 								<template x-if="!hasCachedGif(getCurrentChar())">
 									<span class="decomp-fallback" x-text="getCurrentChar()"></span>
@@ -688,7 +689,7 @@
 									</div>
 									<div class="decomp-img-wrap lookup-gif-wrap">
 										<template x-if="item.hasGif">
-											<img :src="`cache/${encodeURIComponent(item.ch)}.gif`" :alt="item.ch">
+											<img :src="getCharGifSrc(item.ch)" :alt="item.ch">
 										</template>
 										<template x-if="!item.hasGif">
 											<span class="decomp-fallback" x-text="item.ch"></span>

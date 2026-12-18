@@ -1,0 +1,909 @@
+[
+  {
+    "key": "g",
+    "zone": 1,
+    "pos": "11",
+    "zoneName": "一区·横",
+    "keyName": "王",
+    "level1": "一",
+    "mnemonic": "王旁青头戋（兼）五一",
+    "radicals": [
+      {
+        "glyph": "王",
+        "label": "王（键名）"
+      },
+      {
+        "glyph": "一",
+        "label": "一（横）"
+      },
+      {
+        "glyph": "五",
+        "label": "五"
+      },
+      {
+        "glyph": "戋",
+        "label": "戋"
+      },
+      {
+        "glyph": "龶",
+        "label": "青字头"
+      },
+      {
+        "glyph": "𤣩",
+        "label": "斜玉旁"
+      }
+    ]
+  },
+  {
+    "key": "f",
+    "zone": 1,
+    "pos": "12",
+    "zoneName": "一区·横",
+    "keyName": "土",
+    "level1": "地",
+    "mnemonic": "土士二干十寸雨",
+    "radicals": [
+      {
+        "glyph": "土",
+        "label": "土（键名）"
+      },
+      {
+        "glyph": "士",
+        "label": "士"
+      },
+      {
+        "glyph": "二",
+        "label": "二"
+      },
+      {
+        "glyph": "干",
+        "label": "干"
+      },
+      {
+        "glyph": "十",
+        "label": "十"
+      },
+      {
+        "glyph": "寸",
+        "label": "寸"
+      },
+      {
+        "glyph": "雨",
+        "label": "雨"
+      },
+      {
+        "glyph": "⻗",
+        "label": "雨字头"
+      }
+    ]
+  },
+  {
+    "key": "d",
+    "zone": 1,
+    "pos": "13",
+    "zoneName": "一区·横",
+    "keyName": "大",
+    "level1": "在",
+    "mnemonic": "大犬三（羊）古石厂",
+    "radicals": [
+      {
+        "glyph": "大",
+        "label": "大（键名）"
+      },
+      {
+        "glyph": "犬",
+        "label": "犬"
+      },
+      {
+        "glyph": "三",
+        "label": "三"
+      },
+      {
+        "glyph": "古",
+        "label": "古"
+      },
+      {
+        "glyph": "石",
+        "label": "石"
+      },
+      {
+        "glyph": "厂",
+        "label": "厂"
+      },
+      {
+        "glyph": "𠂇",
+        "label": "左/在偏旁"
+      },
+      {
+        "glyph": "𦍌",
+        "label": "羊头去点"
+      }
+    ]
+  },
+  {
+    "key": "s",
+    "zone": 1,
+    "pos": "14",
+    "zoneName": "一区·横",
+    "keyName": "木",
+    "level1": "要",
+    "mnemonic": "木丁西",
+    "radicals": [
+      {
+        "glyph": "木",
+        "label": "木（键名）"
+      },
+      {
+        "glyph": "丁",
+        "label": "丁"
+      },
+      {
+        "glyph": "西",
+        "label": "西"
+      },
+      {
+        "glyph": "覀",
+        "label": "西字头"
+      }
+    ]
+  },
+  {
+    "key": "a",
+    "zone": 1,
+    "pos": "15",
+    "zoneName": "一区·横",
+    "keyName": "工",
+    "level1": "工",
+    "mnemonic": "工戈草头右框七",
+    "radicals": [
+      {
+        "glyph": "工",
+        "label": "工（键名）"
+      },
+      {
+        "glyph": "戈",
+        "label": "戈"
+      },
+      {
+        "glyph": "艹",
+        "label": "草字头"
+      },
+      {
+        "glyph": "廿",
+        "label": "廿（革/甘头）"
+      },
+      {
+        "glyph": "匚",
+        "label": "右框（区/医）"
+      },
+      {
+        "glyph": "七",
+        "label": "七"
+      },
+      {
+        "glyph": "弋",
+        "label": "弋"
+      }
+    ]
+  },
+  {
+    "key": "h",
+    "zone": 2,
+    "pos": "21",
+    "zoneName": "二区·竖",
+    "keyName": "目",
+    "level1": "上",
+    "mnemonic": "目具上止卜虎皮",
+    "radicals": [
+      {
+        "glyph": "目",
+        "label": "目（键名）"
+      },
+      {
+        "glyph": "上",
+        "label": "上"
+      },
+      {
+        "glyph": "止",
+        "label": "止"
+      },
+      {
+        "glyph": "卜",
+        "label": "卜"
+      },
+      {
+        "glyph": "丨",
+        "label": "单竖"
+      },
+      {
+        "glyph": "⺫",
+        "label": "具上横目"
+      },
+      {
+        "glyph": "虍",
+        "label": "虎字头"
+      }
+    ]
+  },
+  {
+    "key": "j",
+    "zone": 2,
+    "pos": "22",
+    "zoneName": "二区·竖",
+    "keyName": "日",
+    "level1": "是",
+    "mnemonic": "日早两竖与虫依",
+    "radicals": [
+      {
+        "glyph": "日",
+        "label": "日（键名）"
+      },
+      {
+        "glyph": "早",
+        "label": "早"
+      },
+      {
+        "glyph": "曰",
+        "label": "曰"
+      },
+      {
+        "glyph": "刂",
+        "label": "立刀（两竖）"
+      },
+      {
+        "glyph": "虫",
+        "label": "虫"
+      }
+    ]
+  },
+  {
+    "key": "k",
+    "zone": 2,
+    "pos": "23",
+    "zoneName": "二区·竖",
+    "keyName": "口",
+    "level1": "中",
+    "mnemonic": "口与川，字根稀",
+    "radicals": [
+      {
+        "glyph": "口",
+        "label": "口（键名）"
+      },
+      {
+        "glyph": "川",
+        "label": "川"
+      }
+    ]
+  },
+  {
+    "key": "l",
+    "zone": 2,
+    "pos": "24",
+    "zoneName": "二区·竖",
+    "keyName": "田",
+    "level1": "国",
+    "mnemonic": "田甲方框四车力",
+    "radicals": [
+      {
+        "glyph": "田",
+        "label": "田（键名）"
+      },
+      {
+        "glyph": "甲",
+        "label": "甲"
+      },
+      {
+        "glyph": "囗",
+        "label": "大口框"
+      },
+      {
+        "glyph": "四",
+        "label": "四"
+      },
+      {
+        "glyph": "罒",
+        "label": "横四（罗头）"
+      },
+      {
+        "glyph": "车",
+        "label": "车"
+      },
+      {
+        "glyph": "力",
+        "label": "力"
+      },
+      {
+        "glyph": "皿",
+        "label": "皿字底"
+      }
+    ]
+  },
+  {
+    "key": "m",
+    "zone": 2,
+    "pos": "25",
+    "zoneName": "二区·竖",
+    "keyName": "山",
+    "level1": "同",
+    "mnemonic": "山由贝，下框几",
+    "radicals": [
+      {
+        "glyph": "山",
+        "label": "山（键名）"
+      },
+      {
+        "glyph": "由",
+        "label": "由"
+      },
+      {
+        "glyph": "贝",
+        "label": "贝"
+      },
+      {
+        "glyph": "冂",
+        "label": "同字框（下框）"
+      },
+      {
+        "glyph": "几",
+        "label": "几"
+      }
+    ]
+  },
+  {
+    "key": "t",
+    "zone": 3,
+    "pos": "31",
+    "zoneName": "三区·撇",
+    "keyName": "禾",
+    "level1": "和",
+    "mnemonic": "禾竹一撇双人立，反文条头共三一",
+    "radicals": [
+      {
+        "glyph": "禾",
+        "label": "禾（键名）"
+      },
+      {
+        "glyph": "竹",
+        "label": "竹"
+      },
+      {
+        "glyph": "⺮",
+        "label": "竹字头"
+      },
+      {
+        "glyph": "丿",
+        "label": "单撇"
+      },
+      {
+        "glyph": "彳",
+        "label": "双人旁"
+      },
+      {
+        "glyph": "攵",
+        "label": "反文旁"
+      },
+      {
+        "glyph": "夂",
+        "label": "条头（折文）"
+      }
+    ]
+  },
+  {
+    "key": "r",
+    "zone": 3,
+    "pos": "32",
+    "zoneName": "三区·撇",
+    "keyName": "白",
+    "level1": "的",
+    "mnemonic": "白手看头三二斤",
+    "radicals": [
+      {
+        "glyph": "白",
+        "label": "白（键名）"
+      },
+      {
+        "glyph": "手",
+        "label": "手"
+      },
+      {
+        "glyph": "扌",
+        "label": "提手旁"
+      },
+      {
+        "glyph": "斤",
+        "label": "斤"
+      },
+      {
+        "glyph": "𠂉",
+        "label": "气/年/牛头"
+      },
+      {
+        "glyph": "牛",
+        "label": "牛"
+      }
+    ]
+  },
+  {
+    "key": "e",
+    "zone": 3,
+    "pos": "33",
+    "zoneName": "三区·撇",
+    "keyName": "月",
+    "level1": "有",
+    "mnemonic": "月彡（衫）乃用家衣底",
+    "radicals": [
+      {
+        "glyph": "月",
+        "label": "月（键名）"
+      },
+      {
+        "glyph": "彡",
+        "label": "三撇（衫）"
+      },
+      {
+        "glyph": "乃",
+        "label": "乃"
+      },
+      {
+        "glyph": "用",
+        "label": "用"
+      },
+      {
+        "glyph": "舟",
+        "label": "舟"
+      },
+      {
+        "glyph": "𧘇",
+        "label": "衣底（表/装）"
+      },
+      {
+        "glyph": "且",
+        "label": "且"
+      },
+      {
+        "glyph": "豕",
+        "label": "豕（家底）"
+      }
+    ]
+  },
+  {
+    "key": "w",
+    "zone": 3,
+    "pos": "34",
+    "zoneName": "三区·撇",
+    "keyName": "人",
+    "level1": "人",
+    "mnemonic": "人和八，三四里",
+    "radicals": [
+      {
+        "glyph": "人",
+        "label": "人（键名）"
+      },
+      {
+        "glyph": "亻",
+        "label": "单人旁"
+      },
+      {
+        "glyph": "八",
+        "label": "八"
+      },
+      {
+        "glyph": "癶",
+        "label": "登字头"
+      }
+    ]
+  },
+  {
+    "key": "q",
+    "zone": 3,
+    "pos": "35",
+    "zoneName": "三区·撇",
+    "keyName": "金",
+    "level1": "我",
+    "mnemonic": "金勺缺点无尾鱼，犬旁留儿一点夕，氏无七（妻）",
+    "radicals": [
+      {
+        "glyph": "金",
+        "label": "金（键名）"
+      },
+      {
+        "glyph": "钅",
+        "label": "金字旁"
+      },
+      {
+        "glyph": "勹",
+        "label": "勺缺点"
+      },
+      {
+        "glyph": "⺈",
+        "label": "鱼/角头"
+      },
+      {
+        "glyph": "犭",
+        "label": "反犬旁"
+      },
+      {
+        "glyph": "儿",
+        "label": "儿"
+      },
+      {
+        "glyph": "夕",
+        "label": "夕"
+      },
+      {
+        "glyph": "氏",
+        "label": "氏（无七）"
+      }
+    ]
+  },
+  {
+    "key": "y",
+    "zone": 4,
+    "pos": "41",
+    "zoneName": "四区·捺",
+    "keyName": "言",
+    "level1": "主",
+    "mnemonic": "言文方广在四一，高头一捺谁人去",
+    "radicals": [
+      {
+        "glyph": "言",
+        "label": "言（键名）"
+      },
+      {
+        "glyph": "讠",
+        "label": "言字旁"
+      },
+      {
+        "glyph": "文",
+        "label": "文"
+      },
+      {
+        "glyph": "方",
+        "label": "方"
+      },
+      {
+        "glyph": "广",
+        "label": "广"
+      },
+      {
+        "glyph": "亠",
+        "label": "高头（京字头）"
+      },
+      {
+        "glyph": "丶",
+        "label": "单点（一捺）"
+      }
+    ]
+  },
+  {
+    "key": "u",
+    "zone": 4,
+    "pos": "42",
+    "zoneName": "四区·捺",
+    "keyName": "立",
+    "level1": "产",
+    "mnemonic": "立辛两点六门病",
+    "radicals": [
+      {
+        "glyph": "立",
+        "label": "立（键名）"
+      },
+      {
+        "glyph": "辛",
+        "label": "辛"
+      },
+      {
+        "glyph": "冫",
+        "label": "两点水"
+      },
+      {
+        "glyph": "六",
+        "label": "六"
+      },
+      {
+        "glyph": "门",
+        "label": "门"
+      },
+      {
+        "glyph": "疒",
+        "label": "病字旁"
+      },
+      {
+        "glyph": "丬",
+        "label": "将字旁"
+      },
+      {
+        "glyph": "丷",
+        "label": "倒八（关/前头）"
+      }
+    ]
+  },
+  {
+    "key": "i",
+    "zone": 4,
+    "pos": "43",
+    "zoneName": "四区·捺",
+    "keyName": "水",
+    "level1": "不",
+    "mnemonic": "水旁兴头小倒立",
+    "radicals": [
+      {
+        "glyph": "水",
+        "label": "水（键名）"
+      },
+      {
+        "glyph": "氵",
+        "label": "三点水"
+      },
+      {
+        "glyph": "⺍",
+        "label": "兴/学字头"
+      },
+      {
+        "glyph": "小",
+        "label": "小"
+      },
+      {
+        "glyph": "⺌",
+        "label": "小字头（当/尚）"
+      }
+    ]
+  },
+  {
+    "key": "o",
+    "zone": 4,
+    "pos": "44",
+    "zoneName": "四区·捺",
+    "keyName": "火",
+    "level1": "为",
+    "mnemonic": "火业头，四点米",
+    "radicals": [
+      {
+        "glyph": "火",
+        "label": "火（键名）"
+      },
+      {
+        "glyph": "灬",
+        "label": "四点底"
+      },
+      {
+        "glyph": "米",
+        "label": "米"
+      },
+      {
+        "glyph": "业",
+        "label": "业"
+      }
+    ]
+  },
+  {
+    "key": "p",
+    "zone": 4,
+    "pos": "45",
+    "zoneName": "四区·捺",
+    "keyName": "之",
+    "level1": "这",
+    "mnemonic": "之宝盖，摘示衣",
+    "radicals": [
+      {
+        "glyph": "之",
+        "label": "之（键名）"
+      },
+      {
+        "glyph": "辶",
+        "label": "走之底"
+      },
+      {
+        "glyph": "宀",
+        "label": "宝盖头"
+      },
+      {
+        "glyph": "冖",
+        "label": "秃宝盖"
+      },
+      {
+        "glyph": "廴",
+        "label": "建字底"
+      },
+      {
+        "glyph": "礻",
+        "label": "示字旁"
+      },
+      {
+        "glyph": "衤",
+        "label": "衣字旁"
+      }
+    ]
+  },
+  {
+    "key": "n",
+    "zone": 5,
+    "pos": "51",
+    "zoneName": "五区·折",
+    "keyName": "已",
+    "level1": "民",
+    "mnemonic": "已半巳满不出己，左框折尸心和羽",
+    "radicals": [
+      {
+        "glyph": "已",
+        "label": "已（键名）"
+      },
+      {
+        "glyph": "己",
+        "label": "己"
+      },
+      {
+        "glyph": "巳",
+        "label": "巳"
+      },
+      {
+        "glyph": "乙",
+        "label": "乙"
+      },
+      {
+        "glyph": "乚",
+        "label": "竖弯钩"
+      },
+      {
+        "glyph": "尸",
+        "label": "尸"
+      },
+      {
+        "glyph": "心",
+        "label": "心"
+      },
+      {
+        "glyph": "忄",
+        "label": "竖心旁"
+      },
+      {
+        "glyph": "羽",
+        "label": "羽"
+      },
+      {
+        "glyph": "乛",
+        "label": "横折钩（买头）"
+      }
+    ]
+  },
+  {
+    "key": "b",
+    "zone": 5,
+    "pos": "52",
+    "zoneName": "五区·折",
+    "keyName": "子",
+    "level1": "了",
+    "mnemonic": "子了耳也框向上",
+    "radicals": [
+      {
+        "glyph": "子",
+        "label": "子（键名）"
+      },
+      {
+        "glyph": "了",
+        "label": "了"
+      },
+      {
+        "glyph": "耳",
+        "label": "耳"
+      },
+      {
+        "glyph": "也",
+        "label": "也"
+      },
+      {
+        "glyph": "凵",
+        "label": "下框向上（凶/出）"
+      },
+      {
+        "glyph": "卩",
+        "label": "单耳旁"
+      },
+      {
+        "glyph": "阝",
+        "label": "双耳旁"
+      }
+    ]
+  },
+  {
+    "key": "v",
+    "zone": 5,
+    "pos": "53",
+    "zoneName": "五区·折",
+    "keyName": "女",
+    "level1": "发",
+    "mnemonic": "女刀九臼山朝西",
+    "radicals": [
+      {
+        "glyph": "女",
+        "label": "女（键名）"
+      },
+      {
+        "glyph": "刀",
+        "label": "刀"
+      },
+      {
+        "glyph": "九",
+        "label": "九"
+      },
+      {
+        "glyph": "臼",
+        "label": "臼"
+      },
+      {
+        "glyph": "彐",
+        "label": "山朝西（寻/雪）"
+      },
+      {
+        "glyph": "巛",
+        "label": "三拐（巡）"
+      },
+      {
+        "glyph": "艮",
+        "label": "艮（无点/跟右）"
+      }
+    ]
+  },
+  {
+    "key": "c",
+    "zone": 5,
+    "pos": "54",
+    "zoneName": "五区·折",
+    "keyName": "又",
+    "level1": "以",
+    "mnemonic": "又巴马，丢矢矣",
+    "radicals": [
+      {
+        "glyph": "又",
+        "label": "又（键名）"
+      },
+      {
+        "glyph": "巴",
+        "label": "巴"
+      },
+      {
+        "glyph": "马",
+        "label": "马"
+      },
+      {
+        "glyph": "厶",
+        "label": "私字底（丢/台）"
+      }
+    ]
+  },
+  {
+    "key": "x",
+    "zone": 5,
+    "pos": "55",
+    "zoneName": "五区·折",
+    "keyName": "纟",
+    "level1": "经",
+    "mnemonic": "慈母无心弓和匕，幼无力",
+    "radicals": [
+      {
+        "glyph": "纟",
+        "label": "纟（键名）"
+      },
+      {
+        "glyph": "糸",
+        "label": "糸"
+      },
+      {
+        "glyph": "幺",
+        "label": "幺（幼无力）"
+      },
+      {
+        "glyph": "母",
+        "label": "母"
+      },
+      {
+        "glyph": "弓",
+        "label": "弓"
+      },
+      {
+        "glyph": "匕",
+        "label": "匕"
+      }
+    ]
+  }
+]

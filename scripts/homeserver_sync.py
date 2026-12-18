@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""24/7 homeserver daemon: keep 86wubi repo, static www root, and GitHub in sync."""
+"""24/7 homeserver daemon: keep 86wubi repo, static www root, deploy configs, and GitHub in sync."""
 
 from __future__ import annotations
 
 import argparse
 import fcntl
+import hashlib
 import logging
 from logging.handlers import RotatingFileHandler
 import os
@@ -15,22 +16,16 @@ import time
 
 REPO_DIR = Path(__file__).resolve().parent.parent
 BASE_DIR = REPO_DIR.parent
+WEB_DIR = REPO_ROOT_WEB = REPO_DIR / "web"
+SERVER_DIR = REPO_DIR / "server"
+DEPLOY_DIR = REPO_DIR / "deploy"
 WWW_DIR = BASE_DIR / "www"
 LOG_PATH = BASE_DIR / "sync.log"
 LOCK_PATH = Path("/tmp/86wubi-homeserver-sync.lock")
+SELF_PATH = Path(__file__).resolve()
 
 HTTPS_ORIGIN = "https://github.com/Arthur1889/86wubi.git"
-WEB_ITEMS = [
-    "index.html",
-    "style.css",
-    "script.js",
-    "wubi-data.js",
-    "alpinejs-3.12.2.js",
-    "LICENSE",
-    "THIRD_PARTY_LICENSES.md",
-    "LICENSES",
-    "cache",
-]
+ROOT_LICENSE_ITEMS = ["LICENSE", "THIRD_PARTY_LICENSES.md", "LICENSES"]
 
 IGNORED_DIRS = {".git", "__pycache__"}
 IGNORED_NAMES = {".DS_Store"}
@@ -81,12 +76,20 @@ def get_head_sha() -> str:
     return res.stdout.strip() if res.returncode == 0 else ""
 
 
+def file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else ""
+
+
 def snapshot_repo() -> tuple[str, dict[str, tuple[int, int]], int]:
-    """Snapshot HEAD SHA, file mtime/size (excluding .git and cache/), and cache mtime."""
+    """Snapshot HEAD SHA, file mtime/size (excluding .git and assets/gif/), and gif mtime."""
     state: dict[str, tuple[int, int]] = {}
+    gif_rel = Path("web/assets/gif")
     for root, dirs, files in os.walk(REPO_DIR):
         rel_root = Path(root).relative_to(REPO_DIR)
-        dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS and not (rel_root == Path(".") and d == "cache"))
+        dirs[:] = sorted(
+            d for d in dirs
+            if d not in IGNORED_DIRS and (rel_root / d) != gif_rel
+        )
         for name in sorted(files):
             if name in IGNORED_NAMES or name.endswith(".pyc"):
                 continue
@@ -97,23 +100,33 @@ def snapshot_repo() -> tuple[str, dict[str, tuple[int, int]], int]:
             except OSError:
                 continue
     try:
-        cache_mtime = (REPO_DIR / "cache").stat().st_mtime_ns
+        gif_mtime = (REPO_DIR / gif_rel).stat().st_mtime_ns
     except OSError:
-        cache_mtime = 0
-    return get_head_sha(), state, cache_mtime
+        gif_mtime = 0
+    return get_head_sha(), state, gif_mtime
 
 
 def mirror_to_www(logger: logging.Logger) -> bool:
-    """Sync static web assets from repo/ to www/ and reload nginx if nginx.conf changed."""
+    """Sync `web/` + licenses to `www/`, sync deploy/server files, and recreate containers if changed."""
     WWW_DIR.mkdir(parents=True, exist_ok=True)
-    items = [item for item in WEB_ITEMS if (REPO_DIR / item).exists()]
+    sources: list[str] = []
+    if WEB_DIR.is_dir():
+        sources.append("web/")
+    for item in ROOT_LICENSE_ITEMS:
+        if (REPO_DIR / item).exists():
+            sources.append(item)
+
+    if not sources:
+        logger.error("No web/ sources found in %s", REPO_DIR)
+        return False
+
     res = run_cmd(
         [
             "rsync",
             "-a",
             "--delete",
             "--chmod=Du=rwx,Dg=rx,Do=rx,Fu=rw,Fg=r,Fo=r",
-            *items,
+            *sources,
             f"{WWW_DIR}/",
         ],
         cwd=REPO_DIR,
@@ -124,9 +137,12 @@ def mirror_to_www(logger: logging.Logger) -> bool:
         return False
 
     compose_changed = False
-    for rel_name in ("nginx.conf", "sync_api.py", "docker-compose.yml"):
-        src = REPO_DIR / "deploy" / rel_name
-        dst = BASE_DIR / rel_name
+    deploy_copies = [
+        (DEPLOY_DIR / "nginx.conf", BASE_DIR / "nginx.conf"),
+        (DEPLOY_DIR / "docker-compose.yml", BASE_DIR / "docker-compose.yml"),
+        (SERVER_DIR / "sync_api.py", BASE_DIR / "sync_api.py"),
+    ]
+    for src, dst in deploy_copies:
         if src.is_file():
             src_bytes = src.read_bytes()
             dst_bytes = dst.read_bytes() if dst.is_file() else b""
@@ -140,7 +156,7 @@ def mirror_to_www(logger: logging.Logger) -> bool:
         up_res = run_cmd(["docker", "compose", "up", "-d", "--force-recreate"], cwd=BASE_DIR, timeout=60)
         logger.info("Updated deploy configs and recreated 86wubi containers (rc=%d).", up_res.returncode)
 
-    logger.info("Updated live www root (%d items, HEAD=%s).", len(items), get_head_sha()[:7])
+    logger.info("Updated live www root (%d sources, HEAD=%s).", len(sources), get_head_sha()[:7])
     return True
 
 
@@ -182,7 +198,6 @@ def sync_github(logger: logging.Logger, last_push_err: list[str]) -> bool:
     }
     updated_tree = False
 
-    # 1. Fetch from origin (fallback to HTTPS read-only if SSH key is not authorized yet)
     fetch_res = run_cmd([*git_base, "fetch", "origin", "master"], cwd=REPO_DIR, env_extra=git_env, timeout=30)
     if fetch_res.returncode != 0:
         run_cmd(
@@ -192,7 +207,6 @@ def sync_github(logger: logging.Logger, last_push_err: list[str]) -> bool:
             timeout=30,
         )
 
-    # 2. Check ahead/behind vs origin/master
     counts = run_cmd(
         [*git_base, "rev-list", "--left-right", "--count", "HEAD...origin/master"],
         cwd=REPO_DIR,
@@ -223,7 +237,6 @@ def sync_github(logger: logging.Logger, last_push_err: list[str]) -> bool:
     if updated_tree:
         mirror_to_www(logger)
 
-    # 3. Push if local HEAD is ahead of origin/master
     counts_after = run_cmd(
         [*git_base, "rev-list", "--left-right", "--count", "HEAD...origin/master"],
         cwd=REPO_DIR,
@@ -250,6 +263,8 @@ def main() -> int:
     args = parser.parse_args()
 
     logger = setup_logger()
+    startup_hash = file_sha256(SELF_PATH)
+
     with open(LOCK_PATH, "w", encoding="utf-8") as lock_file:
         try:
             fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | (fcntl.LOCK_NB if not args.once else 0))
@@ -297,6 +312,11 @@ def main() -> int:
                     if mirror_to_www(logger):
                         last_mirrored_head = get_head_sha()
                     last_snap = snapshot_repo()
+
+            if startup_hash and file_sha256(SELF_PATH) != startup_hash:
+                logger.info("Detected updated homeserver_sync.py; reloading process.")
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+                os.execv(sys.executable, [sys.executable, str(SELF_PATH), *sys.argv[1:]])
 
     return 0
 
