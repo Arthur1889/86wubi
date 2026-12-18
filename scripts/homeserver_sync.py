@@ -156,7 +156,19 @@ def mirror_to_www(logger: logging.Logger) -> bool:
         up_res = run_cmd(["docker", "compose", "up", "-d", "--force-recreate"], cwd=BASE_DIR, timeout=60)
         logger.info("Updated deploy configs and recreated 86wubi containers (rc=%d).", up_res.returncode)
 
-    logger.info("Updated live www root (%d sources, HEAD=%s).", len(sources), get_head_sha()[:7])
+    head_sha = get_head_sha()[:7] or "dev"
+    src_index = WEB_DIR / "index.html"
+    www_index = WWW_DIR / "index.html"
+    if src_index.is_file():
+        html = src_index.read_text(encoding="utf-8")
+        if "<head>" in html and "<base " not in html:
+            www_index.write_text(
+                html.replace("<head>", f'<head>\n\t<base href="/v-{head_sha}/">', 1),
+                encoding="utf-8",
+            )
+            run_cmd(["chmod", "644", str(www_index)], timeout=5)
+
+    logger.info("Updated live www root (%d sources, HEAD=%s).", len(sources), head_sha)
     return True
 
 

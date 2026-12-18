@@ -33,6 +33,7 @@ function createWubiApp(coreData, codesPromise) {
 		darkMode: readStr(STORAGE_KEYS.dark, "0") === "1",
 		fontSize: readStr(STORAGE_KEYS.fontSize, "md"),
 		focusMode: false,
+		_initialized: false,
 
 		codesLoaded: false,
 		codesRevision: 0,
@@ -194,6 +195,8 @@ function createWubiApp(coreData, codesPromise) {
 		},
 
 		init() {
+			if (this._initialized) return;
+			this._initialized = true;
 			this.applyDarkClass();
 			this.rebuildHfIndex();
 			this.buildCheatsheetBaseIndex();
