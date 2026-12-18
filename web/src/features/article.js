@@ -271,7 +271,7 @@ export function createArticleMethods(data, keyMap, cachedSet) {
 			this.showEditor = false;
 			this.showFusionPanel = false;
 			this.analyzeTargetPhrases();
-			this.advanceSkippable();
+			this.advanceSkippable(false);
 			this.scheduleMoveInputBox();
 			this.$nextTick(() => this.focusArticleInput());
 		},
@@ -393,7 +393,8 @@ export function createArticleMethods(data, keyMap, cachedSet) {
 			return Math.min(100, Math.round((this.progress / this.target.length) * 100));
 		},
 
-		advanceSkippable() {
+		advanceSkippable(persistIfMoved = true) {
+			const startProg = this.progress;
 			while (this.progress < this.target.length) {
 				const ch = this.target[this.progress];
 				if (isSpaceChar(ch) || (this.skipPunct && isPunct(ch))) {
@@ -402,7 +403,9 @@ export function createArticleMethods(data, keyMap, cachedSet) {
 					break;
 				}
 			}
-			this.saveProgress();
+			if (persistIfMoved && this.progress !== startProg) {
+				this.saveProgress();
+			}
 		},
 
 		isCaretActive() {
@@ -624,7 +627,7 @@ export function createArticleMethods(data, keyMap, cachedSet) {
 				}
 			}
 
-			if (!this.sessionCompletedRecorded) {
+			if (matchedNow > 0 && !this.sessionCompletedRecorded) {
 				this.saveProgress();
 			}
 			this.scheduleMoveInputBox();
